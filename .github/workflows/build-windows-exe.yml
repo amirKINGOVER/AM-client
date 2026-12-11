@@ -35,7 +35,7 @@ jobs:
           npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server.mjs
 
       - name: Package Windows EXE
-        run: npx electron-builder --win --config electron-builder.json
+        run: npx electron-builder --win --config electron-builder.json --publish never
 
       - name: Determine Release Tag
         id: meta
