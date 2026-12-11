@@ -1,0 +1,703 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'path';
+import {
+  checkProfileModUpdates,
+  exportDesktopBundle,
+  exportNetlifyDistBundle,
+  exportProfileMrpack,
+  exportWindowsBuilderBundle,
+  findLocalCompiledExe,
+  getFabricLoadersForMc,
+  getGitHubRepoInfo,
+  getMinecraftVersions,
+  getModrinthProject,
+  getModrinthVersions,
+  getSystemMetrics,
+  installModpackFromModrinth,
+  installModToProfile,
+  installStarterOptimizationPack,
+  installUploadedModpack,
+  prepareLaunchProfile,
+  searchModrinthMods,
+  switchProfileMinecraftVersion,
+  toggleModInProfile,
+  uninstallModFromProfile,
+} from './server/apis.ts';
+import {
+  createOfflineAccount,
+  deleteAccount,
+  exchangeMicrosoftAuthCode,
+  getAuthConfiguration,
+  getMicrosoftBrowserAuthUrl,
+  loginModrinthAccount,
+  logoutAccount,
+  pollMicrosoftDeviceCode,
+  recordMicrosoftAuthEvent,
+  startMicrosoftDeviceCode,
+  switchActiveAccount,
+  updateAccountAvatar,
+  verifyMojangUsername,
+} from './server/auth.ts';
+import { APP_VERSION } from './src/utils/version.ts';
+import {
+  deleteProfileInState,
+  duplicateProfileInState,
+  ensureProfileDirectories,
+  loadState,
+  saveState,
+  syncProfileFiles,
+  updateProfileInState,
+  updateSettingsInState,
+  validateImageDataUrl,
+} from './server/store.ts';
+import { createDefaultProfile } from './src/data/defaults.ts';
+import { getLaunchProgress } from './server/minecraftLauncher.ts';
+import type { ClientProfile } from './src/types/client.ts';
+
+const PORT = 3000;
+
+async function bootstrap() {
+  const app = express();
+  app.use(express.json({ limit: '50mb' }));
+
+  // --- Client State & Settings ---
+  app.get('/api/state', (_req, res) => {
+    const state = loadState();
+    res.json(state);
+  });
+
+  app.patch('/api/settings', (req, res) => {
+    const updated = updateSettingsInState(req.body || {});
+    res.json(updated);
+  });
+
+  app.post('/api/profiles/active', (req, res) => {
+    const { profileId } = req.body as { profileId: string };
+    const state = loadState();
+    if (!state.profiles.some((p) => p.id === profileId)) {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    state.activeProfileId = profileId;
+    saveState(state);
+    res.json({ activeProfileId: profileId });
+  });
+
+  // --- Profiles CRUD ---
+  app.post('/api/profiles', (req, res) => {
+    const { name, mcVersion, fabricVersion, iconVariant, ramMb } = req.body as {
+      name: string;
+      mcVersion?: string;
+      fabricVersion?: string;
+      iconVariant?: ClientProfile['iconVariant'];
+      ramMb?: number;
+    };
+
+    if (!name || !name.trim()) {
+      res.status(400).json({ error: 'Profile name is required' });
+      return;
+    }
+
+    const id = `profile-${Date.now().toString(36)}`;
+    const profile = createDefaultProfile(
+      id,
+      name.trim(),
+      mcVersion || '1.21.4',
+      fabricVersion || '0.16.10',
+      iconVariant || 'violet'
+    );
+    if (ramMb && Number.isFinite(ramMb)) {
+      profile.ramMb = ramMb;
+    }
+
+    ensureProfileDirectories(id);
+    syncProfileFiles(profile);
+
+    const state = loadState();
+    state.profiles.push(profile);
+    state.activeProfileId = id;
+    saveState(state);
+
+    res.status(201).json(profile);
+  });
+
+  app.patch('/api/profiles/:id', (req, res) => {
+    try {
+      const { id } = req.params;
+      const patch = { ...(req.body as Partial<ClientProfile>) };
+      if ('customIconUrl' in patch) {
+        patch.customIconUrl = validateImageDataUrl(patch.customIconUrl);
+      }
+      const syncManagedOptions =
+        'performance' in patch || 'minecraftSettings' in patch;
+      const updated = updateProfileInState(
+        id,
+        (existing) => ({
+          ...existing,
+          ...patch,
+          id: existing.id,
+        }),
+        { syncManagedOptions }
+      );
+
+      if (!updated) {
+        res.status(404).json({ error: 'Profile not found' });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid profile update',
+      });
+    }
+  });
+
+  app.post('/api/profiles/:id/avatar', (req, res) => {
+    try {
+      const { customIconUrl } = (req.body || {}) as { customIconUrl?: string | null };
+      const validated = validateImageDataUrl(customIconUrl);
+      const updated = updateProfileInState(req.params.id, (existing) => ({
+        ...existing,
+        customIconUrl: validated,
+      }));
+      if (!updated) {
+        res.status(404).json({ error: 'Profile not found' });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid profile image',
+      });
+    }
+  });
+
+  app.post('/api/profiles/:id/duplicate', (req, res) => {
+    const { id } = req.params;
+    const { name } = (req.body || {}) as { name?: string };
+    const cloned = duplicateProfileInState(id, name);
+    if (!cloned) {
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    res.status(201).json(cloned);
+  });
+
+  app.delete('/api/profiles/:id', (req, res) => {
+    const { id } = req.params;
+    const nextState = deleteProfileInState(id);
+    if (!nextState) {
+      res
+        .status(400)
+        .json({ error: 'Cannot delete the last remaining profile or profile not found.' });
+      return;
+    }
+    res.json(nextState);
+  });
+
+  app.post('/api/profiles/:id/launch', async (req, res) => {
+    try {
+      const report = await prepareLaunchProfile(req.params.id);
+      res.json(report);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to prepare launch',
+      });
+    }
+  });
+
+  app.get('/api/profiles/:id/launch-progress', (req, res) => {
+    res.json({ progress: getLaunchProgress(req.params.id) });
+  });
+
+  app.get('/api/profiles/:id/export', async (req, res) => {
+    try {
+      const { buffer, filename } = await exportProfileMrpack(req.params.id);
+      res.setHeader('Content-Type', 'application/x-modrinth-modpack+zip');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${filename}"`
+      );
+      res.send(buffer);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Export failed',
+      });
+    }
+  });
+
+  app.get('/api/profiles/:id/desktop-bundle', async (req, res) => {
+    try {
+      const { buffer, filename } = await exportDesktopBundle(req.params.id);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${filename}"`
+      );
+      res.send(buffer);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Desktop bundle export failed',
+      });
+    }
+  });
+
+  app.post('/api/profiles/:id/switch-version', async (req, res) => {
+    try {
+      const { mcVersion } = req.body as { mcVersion?: string };
+      if (!mcVersion) {
+        res.status(400).json({ error: 'mcVersion is required' });
+        return;
+      }
+      const report = await switchProfileMinecraftVersion(req.params.id, mcVersion);
+      res.json(report);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to switch Minecraft version',
+      });
+    }
+  });
+
+  // --- Minecraft & Fabric Meta APIs ---
+  app.get('/api/minecraft/versions', async (req, res) => {
+    try {
+      const snapshots = req.query.snapshots === 'true';
+      const refresh = req.query.refresh === 'true';
+      const versions = await getMinecraftVersions(snapshots, refresh);
+      res.json(versions);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to fetch Minecraft versions',
+      });
+    }
+  });
+
+  app.get('/api/fabric/loaders/:mcVersion', async (req, res) => {
+    try {
+      const loaders = await getFabricLoadersForMc(req.params.mcVersion);
+      res.json(loaders);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to fetch Fabric loaders',
+      });
+    }
+  });
+
+  // --- Modrinth API & Profile Mod / Modpack Management ---
+  app.get('/api/modrinth/search', async (req, res) => {
+    try {
+      const projectType =
+        req.query.projectType === 'modpack' ? 'modpack' : 'mod';
+      const result = await searchModrinthMods({
+        query: String(req.query.query || ''),
+        category: String(req.query.category || 'all'),
+        mcVersion: String(req.query.mcVersion || 'all'),
+        index: String(req.query.index || 'downloads'),
+        offset: Number(req.query.offset || 0),
+        limit: Number(req.query.limit || 20),
+        projectType,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Modrinth search failed',
+      });
+    }
+  });
+
+  app.post('/api/modpacks/install', async (req, res) => {
+    try {
+      const {
+        projectId,
+        versionId,
+        createNewProfile,
+        targetProfileId,
+        profileName,
+      } = (req.body || {}) as {
+        projectId?: string;
+        versionId?: string;
+        createNewProfile?: boolean;
+        targetProfileId?: string;
+        profileName?: string;
+      };
+      if (!projectId) {
+        res.status(400).json({ error: 'projectId is required' });
+        return;
+      }
+      const result = await installModpackFromModrinth(projectId, versionId, {
+        createNewProfile,
+        targetProfileId,
+        profileName,
+      });
+      res.json({ ...result, state: loadState() });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Modpack installation failed',
+      });
+    }
+  });
+
+  app.post('/api/modpacks/upload', async (req, res) => {
+    try {
+      const {
+        fileName,
+        base64Data,
+        createNewProfile,
+        targetProfileId,
+        profileName,
+      } = (req.body || {}) as {
+        fileName?: string;
+        base64Data?: string;
+        createNewProfile?: boolean;
+        targetProfileId?: string;
+        profileName?: string;
+      };
+      if (!fileName || !base64Data) {
+        res.status(400).json({ error: 'fileName and base64Data are required' });
+        return;
+      }
+      const result = await installUploadedModpack(fileName, base64Data, {
+        createNewProfile,
+        targetProfileId,
+        profileName,
+      });
+      res.json({ ...result, state: loadState() });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Modpack upload failed',
+      });
+    }
+  });
+
+  app.get('/api/modrinth/project/:id', async (req, res) => {
+    try {
+      const project = await getModrinthProject(req.params.id);
+      res.json(project);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to load Modrinth project',
+      });
+    }
+  });
+
+  app.get('/api/modrinth/project/:id/versions', async (req, res) => {
+    try {
+      const mcVersion = req.query.mcVersion ? String(req.query.mcVersion) : undefined;
+      const versions = await getModrinthVersions(req.params.id, mcVersion);
+      res.json(versions);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to load mod versions',
+      });
+    }
+  });
+
+  app.post('/api/profiles/:id/mods/install', async (req, res) => {
+    try {
+      const { projectId, versionId } = req.body as {
+        projectId: string;
+        versionId?: string;
+      };
+      if (!projectId) {
+        res.status(400).json({ error: 'projectId is required' });
+        return;
+      }
+      const result = await installModToProfile(req.params.id, projectId, versionId);
+      const state = loadState();
+      const updatedProfile = state.profiles.find((p) => p.id === req.params.id);
+      res.json({ ...result, profile: updatedProfile });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Mod installation failed',
+      });
+    }
+  });
+
+  app.post('/api/profiles/:id/mods/install-pack', async (req, res) => {
+    try {
+      const result = await installStarterOptimizationPack(req.params.id);
+      const state = loadState();
+      const updatedProfile = state.profiles.find((p) => p.id === req.params.id);
+      res.json({ ...result, profile: updatedProfile });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Pack installation failed',
+      });
+    }
+  });
+
+  app.patch('/api/profiles/:id/mods/:modId/toggle', (req, res) => {
+    const mod = toggleModInProfile(req.params.id, req.params.modId);
+    if (!mod) {
+      res.status(404).json({ error: 'Mod not found in profile' });
+      return;
+    }
+    res.json(mod);
+  });
+
+  app.delete('/api/profiles/:id/mods/:modId', (req, res) => {
+    const ok = uninstallModFromProfile(req.params.id, req.params.modId);
+    if (!ok) {
+      res.status(404).json({ error: 'Mod not found in profile' });
+      return;
+    }
+    res.json({ deleted: true });
+  });
+
+  app.post('/api/profiles/:id/mods/check-updates', async (req, res) => {
+    try {
+      const profile = await checkProfileModUpdates(req.params.id);
+      res.json(profile);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to check updates',
+      });
+    }
+  });
+
+  // --- Authentication (Microsoft OAuth, Offline, Modrinth, Mojang & Multi-Account) ---
+  app.get('/api/auth/status', (_req, res) => {
+    res.json(getAuthConfiguration());
+  });
+
+  app.get('/api/auth/microsoft/browser-url', (_req, res) => {
+    res.json({ url: getMicrosoftBrowserAuthUrl() });
+  });
+
+  app.post('/api/auth/microsoft/code', async (req, res) => {
+    try {
+      const { code } = (req.body || {}) as { code?: string };
+      const nextState = await exchangeMicrosoftAuthCode(code || '');
+      res.json(nextState);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Microsoft sign-in failed',
+      });
+    }
+  });
+
+  app.post('/api/auth/microsoft/event', (req, res) => {
+    const { ok, error, username } = (req.body || {}) as {
+      ok?: boolean;
+      error?: string;
+      username?: string;
+    };
+    recordMicrosoftAuthEvent({
+      ok: Boolean(ok),
+      error: typeof error === 'string' ? error : undefined,
+      username: typeof username === 'string' ? username : undefined,
+    });
+    res.json({ recorded: true });
+  });
+
+  app.post('/api/auth/microsoft/device-code', async (_req, res) => {
+    try {
+      const data = await startMicrosoftDeviceCode();
+      res.json(data);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Device code failed',
+      });
+    }
+  });
+
+  app.post('/api/auth/microsoft/poll', async (req, res) => {
+    try {
+      const { deviceCode } = req.body as { deviceCode: string };
+      const result = await pollMicrosoftDeviceCode(deviceCode);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'OAuth polling failed',
+      });
+    }
+  });
+
+  app.post('/api/auth/mojang-lookup', async (req, res) => {
+    try {
+      const { username } = req.body as { username: string };
+      const nextState = await verifyMojangUsername(username);
+      res.json(nextState);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Username verification failed',
+      });
+    }
+  });
+
+  app.post('/api/auth/offline', (req, res) => {
+    try {
+      const { username } = (req.body || {}) as { username?: string };
+      const nextState = createOfflineAccount(username || '');
+      res.json(nextState);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Offline login failed',
+      });
+    }
+  });
+
+  app.post('/api/auth/modrinth', async (req, res) => {
+    try {
+      const { token, username } = (req.body || {}) as {
+        token?: string;
+        username?: string;
+      };
+      const nextState = await loginModrinthAccount({ token, username });
+      res.json(nextState);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Modrinth sign-in failed',
+      });
+    }
+  });
+
+  app.post('/api/accounts/active', (req, res) => {
+    const { accountId } = (req.body || {}) as { accountId?: string };
+    if (!accountId) {
+      res.status(400).json({ error: 'accountId is required' });
+      return;
+    }
+    const nextState = switchActiveAccount(accountId);
+    if (!nextState) {
+      res.status(404).json({ error: 'Account not found' });
+      return;
+    }
+    res.json(nextState);
+  });
+
+  app.patch('/api/accounts/:id/avatar', (req, res) => {
+    try {
+      const { customAvatarUrl } = (req.body || {}) as {
+        customAvatarUrl?: string | null;
+      };
+      const nextState = updateAccountAvatar(
+        req.params.id,
+        customAvatarUrl ?? null
+      );
+      if (!nextState) {
+        res.status(404).json({ error: 'Account not found' });
+        return;
+      }
+      res.json(nextState);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid avatar image',
+      });
+    }
+  });
+
+  app.delete('/api/accounts/:id', (req, res) => {
+    const nextState = deleteAccount(req.params.id);
+    if (!nextState) {
+      res.status(404).json({ error: 'Account not found' });
+      return;
+    }
+    res.json(nextState);
+  });
+
+  app.post('/api/auth/logout', (_req, res) => {
+    logoutAccount();
+    res.json({ loggedOut: true, state: loadState() });
+  });
+
+  // --- GitHub Open Source & Windows .EXE Downloads ---
+  app.get('/api/github/info', async (req, res) => {
+    try {
+      const refresh = req.query.refresh === 'true';
+      const info = await getGitHubRepoInfo(refresh);
+      res.json(info);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to fetch GitHub info',
+      });
+    }
+  });
+
+  app.get('/api/download/exe', async (_req, res) => {
+    try {
+      const localExe = findLocalCompiledExe();
+      if (localExe) {
+        res.download(localExe.filePath, localExe.fileName);
+        return;
+      }
+      const gh = await getGitHubRepoInfo();
+      if (gh.exeAssets.length > 0) {
+        res.redirect(302, gh.exeAssets[0].downloadUrl);
+        return;
+      }
+      // Fallback: serve complete Windows .EXE Builder package so user can build or download from GitHub Releases
+      const { buffer, filename } = await exportWindowsBuilderBundle();
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to serve .exe download',
+      });
+    }
+  });
+
+  app.get('/api/download/windows-builder', async (_req, res) => {
+    try {
+      const { buffer, filename } = await exportWindowsBuilderBundle();
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to build Windows source bundle',
+      });
+    }
+  });
+
+  app.get('/api/download/netlify-bundle', async (_req, res) => {
+    try {
+      const { buffer, filename } = await exportNetlifyDistBundle();
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to build Netlify static bundle',
+      });
+    }
+  });
+
+  // --- Real System Metrics ---
+  app.get('/api/system/metrics', async (_req, res) => {
+    try {
+      const metrics = await getSystemMetrics();
+      res.json(metrics);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to read system metrics',
+      });
+    }
+  });
+
+  // --- Vite / Static Frontend Serving ---
+  if (process.env.NODE_ENV === 'production') {
+    const appRoot = process.env.AM_APP_ROOT || process.cwd();
+    const distPath = path.resolve(appRoot, 'dist');
+    app.use(express.static(distPath));
+    app.get('/{*path}', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  } else {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  const httpServer = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`AM CLIENT ${APP_VERSION} server running on http://localhost:${PORT}`);
+  });
+  httpServer.requestTimeout = 10 * 60 * 1000;
+}
+
+bootstrap();

@@ -1,0 +1,46 @@
+{
+  "appId": "dev.amclient.launcher",
+  "productName": "AM CLIENT 2.0",
+  "asar": false,
+  "directories": {
+    "output": "dist-electron"
+  },
+  "files": [
+    "dist/**/*",
+    "dist-server/**/*",
+    "electron/**/*",
+    "package.json",
+    "!am_client_data/**/*"
+  ],
+  "win": {
+    "icon": "electron/icon.ico",
+    "signAndEditExecutable": false,
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "artifactName": "AM-CLIENT-2.0-Setup-${version}.${ext}"
+  },
+  "portable": {
+    "artifactName": "AM-CLIENT-2.0-Portable-${version}.${ext}"
+  },
+  "mac": {
+    "icon": "electron/icon.png",
+    "target": ["dmg"]
+  },
+  "linux": {
+    "icon": "electron/icon.png",
+    "target": ["AppImage"]
+  }
+}

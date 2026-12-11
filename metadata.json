@@ -1,0 +1,6 @@
+{
+  "name": "AM CLIENT 2.0",
+  "description": "Advanced Minecraft Java Edition client, Fabric mod manager, HUD customizer, keybind manager, and performance suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
