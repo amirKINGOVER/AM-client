@@ -1,0 +1,60 @@
+name: Build Windows EXE Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies and Electron Builder
+        run: |
+          npm install --no-package-lock --legacy-peer-deps
+          npm install -D electron electron-builder --no-package-lock --legacy-peer-deps
+          if (Test-Path node_modules\esbuild\install.js) { node node_modules\esbuild\install.js }
+          if (Test-Path node_modules\electron\install.js) { node node_modules\electron\install.js }
+
+      - name: Build UI and server bundle
+        run: |
+          npm run build
+          New-Item -ItemType Directory -Force -Path dist-server | Out-Null
+          npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server.mjs
+
+      - name: Package Windows EXE
+        run: npx electron-builder --win --config electron-builder.json
+
+      - name: Determine Release Tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } else {
+            $pkg = Get-Content package.json | ConvertFrom-Json
+            $tag = "v$($pkg.version)"
+          }
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Publish EXE to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: AM CLIENT ${{ steps.meta.outputs.tag }}
+          files: |
+            dist-electron/*.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
