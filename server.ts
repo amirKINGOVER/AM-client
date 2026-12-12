@@ -41,6 +41,12 @@ import {
 } from './server/auth.ts';
 import { APP_VERSION } from './src/utils/version.ts';
 import {
+  applySelfUpdate,
+  cancelSelfUpdate,
+  getSelfUpdateStatus,
+  startSelfUpdate,
+} from './server/updater.ts';
+import {
   deleteProfileInState,
   duplicateProfileInState,
   ensureProfileDirectories,
@@ -613,6 +619,32 @@ async function bootstrap() {
         error: err instanceof Error ? err.message : 'Failed to fetch GitHub info',
       });
     }
+  });
+
+  app.get('/api/updates/status', (_req, res) => {
+    res.json(getSelfUpdateStatus());
+  });
+
+  app.post('/api/updates/start', (req, res) => {
+    const autoApply = req.body?.autoApply !== false;
+    // Start async streaming download immediately and return current status
+    void startSelfUpdate({ autoApply });
+    res.json(getSelfUpdateStatus());
+  });
+
+  app.post('/api/updates/apply', async (_req, res) => {
+    try {
+      const status = await applySelfUpdate();
+      res.json(status);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to apply update',
+      });
+    }
+  });
+
+  app.post('/api/updates/cancel', (_req, res) => {
+    res.json(cancelSelfUpdate());
   });
 
   app.get('/api/download/exe', async (_req, res) => {

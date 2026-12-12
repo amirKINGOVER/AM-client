@@ -10,6 +10,24 @@ async function startBackendServer() {
   const appRoot = path.resolve(__dirname, '..');
   process.env.AM_APP_ROOT = appRoot;
   process.env.AM_DATA_DIR = path.join(app.getPath('userData'), 'am_client_data');
+  process.env.AM_IS_PACKAGED = app.isPackaged ? '1' : '0';
+  process.env.AM_EXEC_PATH = process.execPath;
+  if (process.env.PORTABLE_EXECUTABLE_FILE) {
+    process.env.AM_PORTABLE_EXE = process.env.PORTABLE_EXECUTABLE_FILE;
+  }
+
+  globalThis.__amRequestAppRestartQuit = () => {
+    setTimeout(() => {
+      if (serverProc) {
+        serverProc.kill();
+        serverProc = null;
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.destroy();
+      }
+      app.exit(0);
+    }, 250);
+  };
 
   if (app.isPackaged) {
     process.env.NODE_ENV = 'production';

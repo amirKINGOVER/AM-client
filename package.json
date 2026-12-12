@@ -1,7 +1,7 @@
 {
   "name": "am-client-2",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "AM CLIENT 2.0 - Advanced Minecraft Java Edition client, Fabric mod manager, and HUD suite",
   "author": "AM CLIENT",
   "main": "electron/main.cjs",
