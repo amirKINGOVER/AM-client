@@ -35,6 +35,7 @@ import emblemImg from './assets/images/am_client_emblem_1796711610331.jpg';
 import type {
   ClientAppState,
   ClientProfile,
+  ClientSelfUpdateStatus,
   GitHubRepoInfo,
   LaunchProgress,
   LaunchReport,
@@ -80,6 +81,8 @@ export default function App() {
   const [availableClientUpdate, setAvailableClientUpdate] =
     useState<GitHubRepoInfo | null>(null);
   const [dismissedUpdateBanner, setDismissedUpdateBanner] = useState(false);
+  const [selfUpdateStatus, setSelfUpdateStatus] =
+    useState<ClientSelfUpdateStatus | null>(null);
 
   const openLauncherMode = () => {
     setSurfaceMode('launcher');
@@ -118,6 +121,48 @@ export default function App() {
   }, [refreshState]);
 
   useEffect(() => {
+    if (surfaceMode !== 'launcher') return;
+    clientApi
+      .getSelfUpdateStatus()
+      .then((status) => setSelfUpdateStatus(status))
+      .catch(() => {});
+  }, [surfaceMode]);
+
+  useEffect(() => {
+    if (
+      !selfUpdateStatus ||
+      (selfUpdateStatus.state !== 'checking' &&
+        selfUpdateStatus.state !== 'downloading' &&
+        selfUpdateStatus.state !== 'applying')
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      clientApi
+        .getSelfUpdateStatus()
+        .then((status) => setSelfUpdateStatus(status))
+        .catch(() => {});
+    }, 350);
+    return () => window.clearInterval(timer);
+  }, [selfUpdateStatus?.state]);
+
+  const handleStartSelfUpdate = useCallback(async (autoApply = true) => {
+    setDismissedUpdateBanner(false);
+    const status = await clientApi.startSelfUpdate(autoApply);
+    setSelfUpdateStatus(status);
+  }, []);
+
+  const handleApplySelfUpdate = useCallback(async () => {
+    const status = await clientApi.applySelfUpdate();
+    setSelfUpdateStatus(status);
+  }, []);
+
+  const handleCancelSelfUpdate = useCallback(async () => {
+    const status = await clientApi.cancelSelfUpdate();
+    setSelfUpdateStatus(status);
+  }, []);
+
+  useEffect(() => {
     if (
       surfaceMode !== 'launcher' ||
       !appState?.settings.autoUpdateClient ||
@@ -126,15 +171,26 @@ export default function App() {
       return;
     }
     let cancelled = false;
-    clientApi
-      .getGitHubInfo(false)
-      .then((info) => {
+    Promise.all([
+      clientApi.getGitHubInfo(false),
+      clientApi.getSelfUpdateStatus(),
+    ])
+      .then(([info, updStatus]) => {
         if (cancelled) return;
+        setSelfUpdateStatus(updStatus);
         if (
           info.latestReleaseTag &&
           isNewerVersion(info.latestReleaseTag, APP_VERSION)
         ) {
           setAvailableClientUpdate(info);
+          if (updStatus.supported && updStatus.state === 'idle') {
+            clientApi
+              .startSelfUpdate(false)
+              .then((st) => {
+                if (!cancelled) setSelfUpdateStatus(st);
+              })
+              .catch(() => {});
+          }
         }
       })
       .catch(() => {
@@ -464,38 +520,121 @@ export default function App() {
             appState.settings.uiScale === 'compact' ? 'p-5' : 'p-6 sm:p-8'
           }`}
         >
-          {availableClientUpdate && !dismissedUpdateBanner && (
-            <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-xs text-cyan-100">
-              <span>
-                AM CLIENT update{' '}
-                <strong className="font-mono text-white">
-                  {availableClientUpdate.latestReleaseTag}
-                </strong>{' '}
-                is available on GitHub Releases.
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={
-                    availableClientUpdate.exeAssets[0]?.downloadUrl ||
-                    availableClientUpdate.releasesUrl
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download Update
-                </a>
-                <button
-                  onClick={() => setDismissedUpdateBanner(true)}
-                  className="p-1 text-slate-400 hover:text-white cursor-pointer"
-                  aria-label="Dismiss update banner"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+          {(availableClientUpdate ||
+            (selfUpdateStatus &&
+              (selfUpdateStatus.state === 'downloading' ||
+                selfUpdateStatus.state === 'ready' ||
+                selfUpdateStatus.state === 'applying' ||
+                selfUpdateStatus.state === 'checking'))) &&
+            !dismissedUpdateBanner && (
+              <div className="mb-6 p-3.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-xs text-cyan-100 space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    {selfUpdateStatus?.state === 'downloading' ? (
+                      <span>
+                        Downloading AM CLIENT{' '}
+                        <strong className="font-mono text-white">
+                          {selfUpdateStatus.targetVersion}
+                        </strong>{' '}
+                        ({selfUpdateStatus.percent}%
+                        {selfUpdateStatus.totalBytes > 0
+                          ? ` · ${(selfUpdateStatus.downloadedBytes / (1024 * 1024)).toFixed(1)} / ${(selfUpdateStatus.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                          : ''}
+                        )
+                      </span>
+                    ) : selfUpdateStatus?.state === 'ready' ? (
+                      <span>
+                        Update{' '}
+                        <strong className="font-mono text-white">
+                          {selfUpdateStatus.targetVersion}
+                        </strong>{' '}
+                        downloaded — ready to apply without setup wizard.
+                      </span>
+                    ) : selfUpdateStatus?.state === 'applying' ? (
+                      <span>
+                        Installing{' '}
+                        <strong className="font-mono text-white">
+                          {selfUpdateStatus.targetVersion}
+                        </strong>{' '}
+                        and restarting AM CLIENT...
+                      </span>
+                    ) : (
+                      <span>
+                        AM CLIENT update{' '}
+                        <strong className="font-mono text-white">
+                          {availableClientUpdate?.latestReleaseTag ||
+                            selfUpdateStatus?.targetVersion}
+                        </strong>{' '}
+                        is ready.
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {selfUpdateStatus?.supported ? (
+                      selfUpdateStatus.state === 'downloading' ||
+                      selfUpdateStatus.state === 'checking' ? (
+                        <button
+                          onClick={handleCancelSelfUpdate}
+                          className="px-3 py-1.5 rounded-md font-medium bg-[#141926] hover:bg-[#1C2233] text-slate-200 border border-white/10 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      ) : selfUpdateStatus.state === 'ready' ? (
+                        <button
+                          onClick={handleApplySelfUpdate}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Restart &amp; Update
+                        </button>
+                      ) : selfUpdateStatus.state === 'applying' ? (
+                        <span className="px-3 py-1.5 rounded-md font-semibold bg-emerald-600/40 text-emerald-200 whitespace-nowrap">
+                          Restarting...
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleStartSelfUpdate(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Update Now
+                        </button>
+                      )
+                    ) : availableClientUpdate ? (
+                      <a
+                        href={
+                          availableClientUpdate.exeAssets[0]?.downloadUrl ||
+                          availableClientUpdate.releasesUrl
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Download Update
+                      </a>
+                    ) : null}
+                    {selfUpdateStatus?.state !== 'applying' && (
+                      <button
+                        onClick={() => setDismissedUpdateBanner(true)}
+                        className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                        aria-label="Dismiss update banner"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {selfUpdateStatus?.state === 'downloading' && (
+                  <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-cyan-400 transition-all duration-200"
+                      style={{ width: `${selfUpdateStatus.percent}%` }}
+                    />
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            )}
           {activeTab === 'launcher' && (
             <LauncherHomeView
               profile={activeProfile}
@@ -564,6 +703,10 @@ export default function App() {
             <SettingsView
               profile={activeProfile}
               settings={appState.settings}
+              selfUpdateStatus={selfUpdateStatus}
+              onStartSelfUpdate={handleStartSelfUpdate}
+              onApplySelfUpdate={handleApplySelfUpdate}
+              onCancelSelfUpdate={handleCancelSelfUpdate}
               onUpdateSettings={handleUpdateSettings}
               onUpdateProfile={handleUpdateProfile}
             />

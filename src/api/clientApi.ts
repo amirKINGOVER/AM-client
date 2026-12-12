@@ -2,6 +2,7 @@ import type {
   AccountSession,
   ClientAppState,
   ClientProfile,
+  ClientSelfUpdateStatus,
   FabricLoaderVersion,
   GitHubRepoInfo,
   InstalledMod,
@@ -335,6 +336,25 @@ export const clientApi = {
 
   getGitHubInfo: (refresh = false) =>
     apiRequest<GitHubRepoInfo>(`/api/github/info?refresh=${refresh}`),
+
+  getSelfUpdateStatus: () =>
+    apiRequest<ClientSelfUpdateStatus>('/api/updates/status'),
+
+  startSelfUpdate: (autoApply = true) =>
+    apiRequest<ClientSelfUpdateStatus>('/api/updates/start', {
+      method: 'POST',
+      body: JSON.stringify({ autoApply }),
+    }),
+
+  applySelfUpdate: () =>
+    apiRequest<ClientSelfUpdateStatus>('/api/updates/apply', {
+      method: 'POST',
+    }),
+
+  cancelSelfUpdate: () =>
+    apiRequest<ClientSelfUpdateStatus>('/api/updates/cancel', {
+      method: 'POST',
+    }),
 
   getExeDownloadUrl: () => '/api/download/exe',
 

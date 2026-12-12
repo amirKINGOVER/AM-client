@@ -361,3 +361,25 @@ export interface GitHubRepoInfo {
   localExeAvailable: boolean;
   localExeName: string | null;
 }
+
+export interface ClientSelfUpdateStatus {
+  supported: boolean;
+  mode: 'portable' | 'setup' | 'unsupported';
+  state:
+    | 'idle'
+    | 'checking'
+    | 'downloading'
+    | 'ready'
+    | 'applying'
+    | 'up_to_date'
+    | 'error';
+  currentVersion: string;
+  targetVersion: string | null;
+  assetName: string | null;
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  error: string | null;
+  message: string | null;
+}
+

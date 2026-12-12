@@ -5,6 +5,7 @@ import { APP_VERSION, isNewerVersion } from '../utils/version.ts';
 import type {
   AccentPalette,
   ClientProfile,
+  ClientSelfUpdateStatus,
   GitHubRepoInfo,
   LauncherSettings,
   SupportedLanguage,
@@ -13,6 +14,10 @@ import type {
 interface SettingsViewProps {
   profile: ClientProfile;
   settings: LauncherSettings;
+  selfUpdateStatus?: ClientSelfUpdateStatus | null;
+  onStartSelfUpdate?: (autoApply?: boolean) => Promise<void>;
+  onApplySelfUpdate?: () => Promise<void>;
+  onCancelSelfUpdate?: () => Promise<void>;
   onUpdateSettings: (patch: Partial<LauncherSettings>) => Promise<void>;
   onUpdateProfile: (patch: Partial<ClientProfile>) => Promise<void>;
 }
@@ -35,6 +40,10 @@ const JVM_PRESETS = [
 export const SettingsView: React.FC<SettingsViewProps> = ({
   profile,
   settings,
+  selfUpdateStatus,
+  onStartSelfUpdate,
+  onApplySelfUpdate,
+  onCancelSelfUpdate,
   onUpdateSettings,
   onUpdateProfile,
 }) => {
@@ -177,7 +186,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
 
               {updateResult && (
-                <div className="p-3 rounded-lg bg-[#080A0F] border border-white/10 space-y-1.5 text-xs">
+                <div className="p-3 rounded-lg bg-[#080A0F] border border-white/10 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between text-slate-300">
                     <span>Latest GitHub Release:</span>
                     <span className="font-mono text-cyan-300">
@@ -194,18 +203,75 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {updateResult.latestMc}
                     </span>
                   </div>
-                  {updateResult.github.exeAssets.length > 0 &&
-                    isNewerVersion(updateResult.github.latestReleaseTag, APP_VERSION) && (
-                      <a
-                        href={updateResult.github.exeAssets[0].downloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-1 inline-flex items-center gap-1.5 text-cyan-400 hover:text-cyan-300 font-medium"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Download {updateResult.github.exeAssets[0].name}
-                      </a>
-                    )}
+                  {isNewerVersion(updateResult.github.latestReleaseTag, APP_VERSION) && (
+                    <div className="pt-1.5 border-t border-white/8 space-y-2">
+                      {selfUpdateStatus?.supported ? (
+                        <>
+                          {selfUpdateStatus.state === 'downloading' ? (
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-cyan-200">
+                                <span>
+                                  Downloading {selfUpdateStatus.targetVersion}...{' '}
+                                  {selfUpdateStatus.percent}%
+                                </span>
+                                {onCancelSelfUpdate && (
+                                  <button
+                                    onClick={onCancelSelfUpdate}
+                                    className="text-slate-400 hover:text-white cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                )}
+                              </div>
+                              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                                <div
+                                  className="h-full bg-cyan-400 transition-all duration-200"
+                                  style={{ width: `${selfUpdateStatus.percent}%` }}
+                                />
+                              </div>
+                            </div>
+                          ) : selfUpdateStatus.state === 'ready' ? (
+                            <button
+                              onClick={() => onApplySelfUpdate?.()}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Restart &amp; Apply {selfUpdateStatus.targetVersion}
+                            </button>
+                          ) : selfUpdateStatus.state === 'applying' ? (
+                            <div className="text-emerald-300 font-medium">
+                              Installing update &amp; restarting AM CLIENT...
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => onStartSelfUpdate?.(true)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Update to {updateResult.github.latestReleaseTag} Now
+                            </button>
+                          )}
+                          {selfUpdateStatus.state === 'error' && selfUpdateStatus.error && (
+                            <div className="text-rose-300 text-[11px]">
+                              {selfUpdateStatus.error}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        updateResult.github.exeAssets.length > 0 && (
+                          <a
+                            href={updateResult.github.exeAssets[0].downloadUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 text-cyan-400 hover:text-cyan-300 font-medium"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            Download {updateResult.github.exeAssets[0].name}
+                          </a>
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
