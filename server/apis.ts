@@ -401,6 +401,16 @@ export async function checkProfileModUpdates(profileId: string) {
   > = {};
 
   for (const mod of profile.mods) {
+    if (
+      mod.projectId.startsWith('cf-') ||
+      mod.projectId.startsWith('local-') ||
+      mod.projectId.startsWith('upload-') ||
+      mod.projectId.startsWith('override-') ||
+      mod.projectId.startsWith('pack-')
+    ) {
+      updates[mod.projectId] = null;
+      continue;
+    }
     try {
       const versions = await getModrinthVersions(
         mod.projectId,
@@ -1591,6 +1601,9 @@ export async function exportNetlifyDistBundle(): Promise<{
       }
       const fullPath = path.join(dir, entry.name);
       const relPath = relBase ? `${relBase}/${entry.name}` : entry.name;
+      if (relPath === 'assets/aistudio' && entry.isDirectory()) {
+        continue;
+      }
       if (entry.isDirectory()) {
         walkAdd(fullPath, relPath);
       } else if (entry.isFile()) {
@@ -1601,6 +1614,8 @@ export async function exportNetlifyDistBundle(): Promise<{
 
   walkAdd(distDir, '');
   zip.file('_redirects', '/* /index.html 200\n');
+  zip.file('.nojekyll', '');
+  zip.file('404.html', fs.readFileSync(indexHtmlPath));
 
   const buffer = await zip.generateAsync({ type: 'nodebuffer' });
   return {

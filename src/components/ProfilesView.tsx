@@ -5,7 +5,9 @@ import {
   Copy,
   Download,
   Edit3,
+  FilePlus2,
   Folder,
+  Package,
   Plus,
   RotateCcw,
   Trash2,
@@ -21,6 +23,7 @@ interface ProfilesViewProps {
   profiles: ClientProfile[];
   activeProfileId: string;
   onSelectProfile: (id: string) => void;
+  onOpenModsTab?: (profileId: string) => void;
   onProfilesUpdated: (profiles: ClientProfile[], activeId?: string) => void;
   onRefreshState: () => Promise<void>;
 }
@@ -29,6 +32,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   profiles,
   activeProfileId,
   onSelectProfile,
+  onOpenModsTab,
   onRefreshState,
 }) => {
   const [mcVersions, setMcVersions] = useState<MinecraftVersion[]>([]);
@@ -47,7 +51,10 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [avatarTargetId, setAvatarTargetId] = useState<string | null>(null);
+  const [modUploadTargetId, setModUploadTargetId] = useState<string | null>(null);
   const iconFileInputRef = useRef<HTMLInputElement | null>(null);
+  const modJarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -227,6 +234,78 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
     }
   };
 
+  const handlePickModsForProfile = (id: string) => {
+    setModUploadTargetId(id);
+    modJarFileInputRef.current?.click();
+  };
+
+  const handleProfileModsSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    const targetId = modUploadTargetId;
+    e.target.value = '';
+    if (selectedFiles.length === 0 || !targetId) return;
+
+    const jarFiles = selectedFiles.filter((f) =>
+      f.name.toLowerCase().endsWith('.jar')
+    );
+    if (jarFiles.length === 0) {
+      setError('Please select .jar mod files only.');
+      return;
+    }
+    const totalBytes = jarFiles.reduce((acc, f) => acc + f.size, 0);
+    if (totalBytes > 30 * 1024 * 1024) {
+      setError('Selected .jar mods exceed 30 MB per upload batch.');
+      return;
+    }
+
+    setBusyId(targetId);
+    setError(null);
+    setNotice(null);
+    try {
+      const payload = await Promise.all(
+        jarFiles.map(
+          (file) =>
+            new Promise<{ fileName: string; base64Data: string }>(
+              (resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === 'string') {
+                    resolve({ fileName: file.name, base64Data: reader.result });
+                  } else {
+                    reject(new Error(`Unable to read ${file.name}`));
+                  }
+                };
+                reader.onerror = () =>
+                  reject(new Error(`Unable to read ${file.name}`));
+                reader.readAsDataURL(file);
+              }
+            )
+        )
+      );
+      const res = await clientApi.uploadMods(targetId, payload);
+      await onRefreshState();
+      if (res.installed.length > 0) {
+        setNotice(
+          `Uploaded ${res.installed.length} mod(s) into "${res.profile.name}": ${res.installed
+            .map((m) => m.title)
+            .join(', ')}`
+        );
+      }
+      if (res.errors.length > 0) {
+        setError(res.errors.join(' · '));
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Failed to upload .jar mods'
+      );
+    } finally {
+      setBusyId(null);
+      setModUploadTargetId(null);
+    }
+  };
+
   const accentSwatch: Record<ClientProfile['iconVariant'], string> = {
     violet: 'from-violet-600/30 to-violet-900/20 text-violet-300 border-violet-500/30',
     cyan: 'from-cyan-600/30 to-cyan-900/20 text-cyan-300 border-cyan-500/30',
@@ -242,6 +321,14 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         accept="image/png,image/jpeg,image/webp,image/gif"
         className="hidden"
         onChange={handleProfilePhotoSelected}
+      />
+      <input
+        ref={modJarFileInputRef}
+        type="file"
+        accept=".jar"
+        multiple
+        className="hidden"
+        onChange={handleProfileModsSelected}
       />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -262,6 +349,12 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
           New Profile
         </button>
       </div>
+
+      {notice && (
+        <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200">
+          {notice}
+        </div>
+      )}
 
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-xs text-rose-200">
@@ -505,7 +598,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {mcVersions.length > 0 && (
                     <select
                       value={profile.mcVersion}
@@ -522,6 +615,28 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                         </option>
                       ))}
                     </select>
+                  )}
+
+                  <button
+                    onClick={() => handlePickModsForProfile(profile.id)}
+                    disabled={busyId === profile.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/25 transition-colors cursor-pointer"
+                    title="Upload .jar mod(s) to this profile / modpack"
+                    aria-label={`Upload .jar mod to ${profile.name}`}
+                  >
+                    <FilePlus2 className="w-3.5 h-3.5" />
+                    Upload Mod
+                  </button>
+
+                  {onOpenModsTab && (
+                    <button
+                      onClick={() => onOpenModsTab(profile.id)}
+                      className="p-2 rounded-lg text-slate-400 hover:text-cyan-300 hover:bg-white/6 transition-colors cursor-pointer"
+                      title="Open Mods & Modpacks Hub for this profile"
+                      aria-label={`Manage mods for ${profile.name}`}
+                    >
+                      <Package className="w-3.5 h-3.5" />
+                    </button>
                   )}
 
                   <button

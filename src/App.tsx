@@ -235,7 +235,7 @@ export default function App() {
   if (!appState) {
     return (
       <div className="min-h-screen bg-[#080A0F] text-slate-300 flex items-center justify-center">
-        <div className="text-sm font-mono">Loading AM CLIENT 2.0...</div>
+        <div className="text-sm font-mono">Loading AM CLIENT {APP_VERSION}...</div>
       </div>
     );
   }
@@ -657,6 +657,12 @@ export default function App() {
               profiles={appState.profiles}
               activeProfileId={activeProfile.id}
               onSelectProfile={handleSelectProfile}
+              onOpenModsTab={async (profileId) => {
+                if (profileId && profileId !== activeProfile.id) {
+                  await handleSelectProfile(profileId);
+                }
+                setActiveTab('mods');
+              }}
               onProfilesUpdated={() => {}}
               onRefreshState={refreshState}
             />
@@ -665,6 +671,8 @@ export default function App() {
           {activeTab === 'mods' && (
             <ModBrowserView
               profile={activeProfile}
+              profiles={appState.profiles}
+              onSelectProfile={handleSelectProfile}
               onRefreshState={refreshState}
             />
           )}

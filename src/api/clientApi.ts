@@ -244,6 +244,94 @@ export const clientApi = {
       { method: 'POST' }
     ),
 
+  searchCurseForge: (params: {
+    query?: string;
+    category?: string;
+    mcVersion?: string;
+    index?: string;
+    offset?: number;
+    limit?: number;
+    projectType?: 'mod' | 'modpack';
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.query) qs.set('query', params.query);
+    if (params.category) qs.set('category', params.category);
+    if (params.mcVersion) qs.set('mcVersion', params.mcVersion);
+    if (params.index) qs.set('index', params.index);
+    if (params.offset !== undefined) qs.set('offset', String(params.offset));
+    if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params.projectType) qs.set('projectType', params.projectType);
+    return apiRequest<{
+      hits: ModrinthSearchHit[];
+      total_hits: number;
+      offset: number;
+      limit: number;
+    }>(`/api/curseforge/search?${qs.toString()}`);
+  },
+
+  getCurseForgeProject: (
+    id: string,
+    mcVersion?: string,
+    projectType: 'mod' | 'modpack' = 'mod'
+  ) => {
+    const qs = new URLSearchParams({ projectType });
+    if (mcVersion) qs.set('mcVersion', mcVersion);
+    return apiRequest<{
+      detail: ModrinthProjectDetail;
+      versions: ModrinthVersion[];
+    }>(`/api/curseforge/project/${encodeURIComponent(id)}?${qs.toString()}`);
+  },
+
+  installCurseForgeMod: (
+    profileId: string,
+    projectId: string,
+    versionId?: string
+  ) =>
+    apiRequest<{
+      installed: InstalledMod[];
+      skipped: string[];
+      profile: ClientProfile;
+    }>(
+      `/api/profiles/${encodeURIComponent(profileId)}/mods/install-curseforge`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ projectId, versionId }),
+      }
+    ),
+
+  installCurseForgeModpack: (payload: {
+    projectId: string;
+    versionId?: string;
+    createNewProfile?: boolean;
+    targetProfileId?: string;
+    profileName?: string;
+  }) =>
+    apiRequest<{
+      profile: ClientProfile;
+      installedCount: number;
+      overridesCount: number;
+      errors: string[];
+      createdNewProfile: boolean;
+      state: ClientAppState;
+    }>('/api/curseforge/modpacks/install', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  uploadMods: (
+    profileId: string,
+    files: Array<{ fileName: string; base64Data: string }>
+  ) =>
+    apiRequest<{
+      installed: InstalledMod[];
+      errors: string[];
+      profile: ClientProfile;
+      state: ClientAppState;
+    }>(`/api/profiles/${encodeURIComponent(profileId)}/mods/upload`, {
+      method: 'POST',
+      body: JSON.stringify({ files }),
+    }),
+
   getAuthStatus: () =>
     apiRequest<{
       account: AccountSession | null;

@@ -10,7 +10,23 @@
     "dist-server/**/*",
     "electron/**/*",
     "package.json",
-    "!am_client_data/**/*"
+    "!am_client_data/**/*",
+    "!node_modules/vite/**/*",
+    "!node_modules/@vitejs/**/*",
+    "!node_modules/@tailwindcss/**/*",
+    "!node_modules/tailwindcss/**/*",
+    "!node_modules/lucide-react/**/*",
+    "!node_modules/motion/**/*",
+    "!node_modules/framer-motion/**/*",
+    "!node_modules/react/**/*",
+    "!node_modules/react-dom/**/*",
+    "!node_modules/@rolldown/**/*",
+    "!node_modules/lightningcss*/**/*",
+    "!node_modules/esbuild/**/*",
+    "!node_modules/@esbuild/**/*",
+    "!node_modules/typescript/**/*",
+    "!node_modules/tsx/**/*",
+    "!node_modules/@google/genai/**/*"
   ],
   "win": {
     "icon": "electron/icon.ico",
@@ -30,6 +46,8 @@
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
+    "runAfterFinish": true,
+    "deleteAppDataOnUninstall": false,
     "artifactName": "AM-CLIENT-2.0-Setup-${version}.${ext}"
   },
   "portable": {

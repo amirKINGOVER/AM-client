@@ -17,6 +17,7 @@ import {
   Star,
 } from 'lucide-react';
 import { clientApi } from '../api/clientApi.ts';
+import { APP_VERSION } from '../utils/version.ts';
 import type { GitHubRepoInfo, MinecraftVersion } from '../types/client.ts';
 import heroBackdropImg from '../assets/images/am_client_hero_backdrop_1796711611791.jpg';
 import cavernBannerImg from '../assets/images/am_client_cavern_banner_1796711612709.jpg';
@@ -43,21 +44,21 @@ const FALLBACK_VERSIONS: MinecraftVersion[] = [
 const COPY = {
   en: {
     navFeatures: 'Features',
-    navVersions: 'Versions',
+    navGuide: 'Instructions',
     navDownload: 'Download',
     navOpenSource: 'Open Source',
     openLauncher: 'Open Web Launcher',
     viewReleasesNav: 'GitHub Releases',
-    heroKicker: 'v2.0.1 · Minecraft Java 1.19.4 – 26.4 · Fabric Loader · Windows x64 · Open Source',
+    heroKicker: `v${APP_VERSION} · Minecraft Java 1.19.4 – 26.4 · Fabric Loader · Windows x64 · Open Source`,
     heroTitle: 'Direct Minecraft Java Launcher, Built for Speed and Control',
     heroDesc:
-      'AM CLIENT 2.0 (v2.0.1) launches Minecraft Java Edition directly without external launchers—with Official Microsoft accounts, Offline & Modrinth multi-account switching, lossless in-game settings & resource pack persistence, fast verified launch, and startup auto-updates.',
+      `AM CLIENT 2.0 (v${APP_VERSION}) launches Minecraft Java Edition directly without external launchers—with Official Microsoft accounts, Offline & Modrinth multi-account switching, persistent settings & resource packs, and Discord-style in-app auto-updates.`,
     downloadExeCta: 'Download Windows .exe',
     downloadBuilderCta: 'Download .EXE Builder (.zip)',
     viewGithubCta: 'View on GitHub',
     langSwitch: 'العربية',
     capHeading: 'Engineered Architecture',
-    capSub: 'Four core systems built for fast direct execution, official accounts, persistent configs, and custom modpacks.',
+    capSub: 'Four core systems built for fast direct execution, official accounts, persistent configs, and one-click updates.',
     caps: [
       {
         title: '01. Fast Direct Launch & Auto Runtimes',
@@ -72,8 +73,32 @@ const COPY = {
         body: 'Preserves your in-game options.txt, enabled resource packs, keybinds, and mods across restarts—plus Modrinth modpack downloads and local .mrpack/.zip uploads.',
       },
       {
-        title: '04. Isolated Profiles, HUD & Auto-Update',
-        body: 'Keeps mods, configs, and custom HUD/Crosshair layouts isolated per profile with automatic GitHub Releases update detection in Settings.',
+        title: '04. Discord-Style In-App Auto-Updates',
+        body: 'Downloads and applies new GitHub Releases silently right inside the app and restarts automatically—keeping all profiles, mods, and isolated HUD configs intact.',
+      },
+    ],
+    guideHeading: 'Setup & Usage Instructions',
+    guideSub: 'Get playing in under two minutes on Windows 10/11 (x64).',
+    guideSteps: [
+      {
+        step: 'Step 01',
+        title: 'Download & Run Installer',
+        body: 'Download AM-CLIENT-2.0-Setup.exe (recommended) or the Portable .exe. If Windows SmartScreen asks, click "More info" then "Run anyway".',
+      },
+      {
+        step: 'Step 02',
+        title: 'Add Your Account',
+        body: 'Click the Account button at the bottom-left and sign in with Official Microsoft (Xbox Live), Offline username, or Modrinth. You can save multiple accounts and switch anytime.',
+      },
+      {
+        step: 'Step 03',
+        title: 'Pick Version or Modpack & Play',
+        body: 'Choose a profile or install a Modrinth modpack (.mrpack / .zip), then click Launch Client. Required Java & Fabric runtimes provision automatically while keeping your in-game settings and resource packs.',
+      },
+      {
+        step: 'Step 04',
+        title: 'Automatic In-App Updates',
+        body: 'Enable Auto-update in Settings or click Update Now when a new release banner appears—AM CLIENT downloads, installs, and restarts itself automatically without opening a browser.',
       },
     ],
     bentoCardEyebrow: 'Mods · Modpacks · Desktop Installer',
@@ -112,15 +137,15 @@ const COPY = {
   },
   ar: {
     navFeatures: 'المميزات',
-    navVersions: 'الإصدارات',
+    navGuide: 'التعليمات',
     navDownload: 'التحميل',
     navOpenSource: 'مفتوح المصدر',
     openLauncher: 'فتح اللانشر بالمتصفح',
     viewReleasesNav: 'إصدارات GitHub',
-    heroKicker: 'الإصدار 2.0.1 · ماينكرافت جافا 1.19.4 – 26.4 · فابريك · ويندوز x64 · مفتوح المصدر',
+    heroKicker: `الإصدار ${APP_VERSION} · ماينكرافت جافا 1.19.4 – 26.4 · فابريك · ويندوز x64 · مفتوح المصدر`,
     heroTitle: 'لانشر ماينكرافت جافا مباشر، مصمم للسرعة والتحكم الكامل',
     heroDesc:
-      'يشغّل AM CLIENT 2.0 (v2.0.1) لعبة Minecraft Java Edition مباشرةً بسرعة فائقة دون اللانشر الرسمي—مع دعم حسابات Microsoft الأصلية وOffline وModrinth، وحفظ إعدادات اللعبة والريسورس باك والمودات تلقائياً، والتحديث التلقائي من GitHub Releases.',
+      `يشغّل AM CLIENT 2.0 (v${APP_VERSION}) لعبة Minecraft Java Edition مباشرةً بسرعة فائقة دون اللانشر الرسمي—مع دعم حسابات Microsoft الأصلية وOffline وModrinth، وحفظ إعدادات اللعبة والريسورس باك، والتحديث الذاتي داخل التطبيق مثل Discord.`,
     downloadExeCta: 'تحميل ملف Windows .exe',
     downloadBuilderCta: 'تحميل حزمة بناء .EXE (.zip)',
     viewGithubCta: 'مشاهدة المشروع على GitHub',
@@ -141,8 +166,32 @@ const COPY = {
         body: 'يحفظ إعدادات اللعبة الداخلية وملفات الريسورس باك وأزرار التحكم والمودات دون مسحها عند إعادة الدخول—مع تحميل ورفع حزم Modpacks.',
       },
       {
-        title: '04. بروفايلات معزولة وتحديث تلقائي',
-        body: 'عزل كامل للمودات والإعدادات ومحرر الـ HUD والـ Crosshair مع اكتشاف التحديثات الجديدة من GitHub Releases تلقائياً.',
+        title: '04. تحديث ذاتي داخل اللانشر مثل Discord',
+        body: 'يحمّل التحديثات الجديدة من GitHub Releases بصمت داخل اللانشر ويعيد تشغيل نفسه تلقائياً مع الحفاظ الكامل على البروفايلات والمودات والـ HUD.',
+      },
+    ],
+    guideHeading: 'تعليمات التثبيت والاستخدام',
+    guideSub: 'ابدأ اللعب خلال دقيقتين على ويندوز 10 و11 (x64).',
+    guideSteps: [
+      {
+        step: 'الخطوة 01',
+        title: 'تحميل وتشغيل المثبت',
+        body: 'حمّل ملف Setup.exe (موصى به) أو Portable.exe. إذا ظهرت رسالة حماية ويندوز SmartScreen اضغط "More info / مزيد من المعلومات" ثم "Run anyway / التشغيل على أي حال".',
+      },
+      {
+        step: 'الخطوة 02',
+        title: 'تسجيل الدخول بالحساب',
+        body: 'اضغط على خانة الحساب أسفل اليسار وسجّل بحساب Microsoft الأصلي أو اسم Offline أو Modrinth، ويمكنك حفظ عدة حسابات والتبديل بينها في أي وقت.',
+      },
+      {
+        step: 'الخطوة 03',
+        title: 'اختر الإصدار أو المودباك واضغط Play',
+        body: 'حدد البروفايل أو حمّل حزمة Modpack من Modrinth أو ملفك الخاص (.mrpack / .zip) ثم اضغط Launch Client. سيتثبت Java وFabric تلقائياً وتُحفظ إعداداتك دائماً.',
+      },
+      {
+        step: 'الخطوة 04',
+        title: 'التحديث التلقائي داخل التطبيق',
+        body: 'فعّل التحديث التلقائي من الإعدادات أو اضغط Update Now عند ظهور إشعار التحديث، وسيُحمَّل التحديث ويُثبَّت ويعيد اللانشر تشغيل نفسه دون أي تحميل يدوي.',
       },
     ],
     bentoCardEyebrow: 'مودات · Modpacks · مثبّت سطح المكتب',
@@ -391,10 +440,10 @@ export const WebsitePage: React.FC<WebsitePageProps> = ({ onOpenLauncher }) => {
               {t.navFeatures}
             </a>
             <a
-              href="#versions"
+              href="#guide"
               className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              {t.navVersions}
+              {t.navGuide}
             </a>
             <a
               href="#download"
@@ -762,6 +811,37 @@ export const WebsitePage: React.FC<WebsitePageProps> = ({ onOpenLauncher }) => {
               <span>Auto-provisions required Mojang Java runtime on launch</span>
               <Layers className="w-4 h-4 text-violet-400 shrink-0" />
             </div>
+          </div>
+        </section>
+
+        {/* Step-by-Step Setup & Usage Instructions */}
+        <section id="guide" className="space-y-6">
+          <div className="max-w-2xl space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white [text-wrap:balance]">
+              {t.guideHeading}
+            </h2>
+            <p className="text-sm sm:text-base text-slate-400">{t.guideSub}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {t.guideSteps.map((item) => (
+              <article
+                key={item.step}
+                className="p-6 rounded-xl bg-[#0E1119] border border-white/8 space-y-2.5 flex flex-col justify-between"
+              >
+                <div className="space-y-2">
+                  <span className="text-xs font-mono font-semibold text-cyan-400">
+                    {item.step}
+                  </span>
+                  <h3 className="text-base font-semibold text-white">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-slate-400 leading-relaxed">
+                    {item.body}
+                  </p>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
 

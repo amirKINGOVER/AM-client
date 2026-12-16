@@ -25,6 +25,13 @@ import {
   uninstallModFromProfile,
 } from './server/apis.ts';
 import {
+  getCurseForgeProjectDetailAndVersions,
+  installCurseForgeModToProfile,
+  installCurseForgeModpackToProfile,
+  searchCurseForgeMods,
+  uploadCustomModsToProfile,
+} from './server/curseforge.ts';
+import {
   createOfflineAccount,
   deleteAccount,
   exchangeMicrosoftAuthCode,
@@ -59,7 +66,7 @@ import {
 } from './server/store.ts';
 import { createDefaultProfile } from './src/data/defaults.ts';
 import { getLaunchProgress } from './server/minecraftLauncher.ts';
-import type { ClientProfile } from './src/types/client.ts';
+import type { ClientProfile, ModCategory } from './src/types/client.ts';
 
 const PORT = 3000;
 
@@ -462,6 +469,158 @@ async function bootstrap() {
     }
   });
 
+  // --- CurseForge API & Custom .JAR Mod Upload ---
+  app.get('/api/curseforge/search', async (req, res) => {
+    try {
+      const projectType =
+        req.query.projectType === 'modpack' ? 'modpack' : 'mod';
+      const result = await searchCurseForgeMods({
+        query: String(req.query.query || ''),
+        category: String(req.query.category || 'all') as ModCategory,
+        mcVersion: String(req.query.mcVersion || 'all'),
+        index: String(req.query.index || 'downloads'),
+        offset: Number(req.query.offset || 0),
+        limit: Number(req.query.limit || 24),
+        projectType,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'CurseForge search failed',
+      });
+    }
+  });
+
+  app.get('/api/curseforge/project/:id', async (req, res) => {
+    try {
+      const mcVersion = req.query.mcVersion
+        ? String(req.query.mcVersion)
+        : undefined;
+      const projectType =
+        req.query.projectType === 'modpack' ? 'modpack' : 'mod';
+      const result = await getCurseForgeProjectDetailAndVersions(
+        req.params.id,
+        mcVersion,
+        projectType
+      );
+      res.json(result);
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error ? err.message : 'Failed to load CurseForge project',
+      });
+    }
+  });
+
+  app.get('/api/curseforge/project/:id/versions', async (req, res) => {
+    try {
+      const mcVersion = req.query.mcVersion
+        ? String(req.query.mcVersion)
+        : undefined;
+      const projectType =
+        req.query.projectType === 'modpack' ? 'modpack' : 'mod';
+      const result = await getCurseForgeProjectDetailAndVersions(
+        req.params.id,
+        mcVersion,
+        projectType
+      );
+      res.json(result.versions);
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Failed to load CurseForge versions',
+      });
+    }
+  });
+
+  app.post('/api/profiles/:id/mods/install-curseforge', async (req, res) => {
+    try {
+      const { projectId, versionId } = (req.body || {}) as {
+        projectId?: string;
+        versionId?: string;
+      };
+      if (!projectId) {
+        res.status(400).json({ error: 'projectId is required' });
+        return;
+      }
+      const result = await installCurseForgeModToProfile(
+        req.params.id,
+        projectId,
+        versionId
+      );
+      const state = loadState();
+      const updatedProfile = state.profiles.find((p) => p.id === req.params.id);
+      res.json({ ...result, profile: updatedProfile });
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'CurseForge mod installation failed',
+      });
+    }
+  });
+
+  app.post('/api/curseforge/modpacks/install', async (req, res) => {
+    try {
+      const {
+        projectId,
+        versionId,
+        createNewProfile,
+        targetProfileId,
+        profileName,
+      } = (req.body || {}) as {
+        projectId?: string;
+        versionId?: string;
+        createNewProfile?: boolean;
+        targetProfileId?: string;
+        profileName?: string;
+      };
+      if (!projectId) {
+        res.status(400).json({ error: 'projectId is required' });
+        return;
+      }
+      const result = await installCurseForgeModpackToProfile(
+        projectId,
+        versionId,
+        {
+          createNewProfile,
+          targetProfileId,
+          profileName,
+        }
+      );
+      res.json({ ...result, state: loadState() });
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'CurseForge modpack installation failed',
+      });
+    }
+  });
+
+  app.post('/api/profiles/:id/mods/upload', async (req, res) => {
+    try {
+      const { files } = (req.body || {}) as {
+        files?: Array<{ fileName: string; base64Data: string }>;
+      };
+      if (!Array.isArray(files) || files.length === 0) {
+        res.status(400).json({ error: 'No .jar mod files provided' });
+        return;
+      }
+      const result = await uploadCustomModsToProfile(req.params.id, files);
+      res.json({ ...result, state: loadState() });
+    } catch (err) {
+      res.status(400).json({
+        error:
+          err instanceof Error ? err.message : 'Custom mod upload failed',
+      });
+    }
+  });
+
   // --- Authentication (Microsoft OAuth, Offline, Modrinth, Mojang & Multi-Account) ---
   app.get('/api/auth/status', (_req, res) => {
     res.json(getAuthConfiguration());
@@ -726,10 +885,37 @@ async function bootstrap() {
     app.use(vite.middlewares);
   }
 
-  const httpServer = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`AM CLIENT ${APP_VERSION} server running on http://localhost:${PORT}`);
-  });
+  const preferredPort = Number(process.env.AM_PORT || process.env.PORT || PORT);
+  const bindHost = process.env.AM_IS_PACKAGED === '1' ? '127.0.0.1' : '0.0.0.0';
+
+  const listenWithFallback = (portToTry: number, host: string) =>
+    new Promise<{ server: import('http').Server; port: number }>((resolve, reject) => {
+      const server = app.listen(portToTry, host, () => {
+        const addr = server.address();
+        const boundPort = typeof addr === 'object' && addr ? addr.port : portToTry;
+        resolve({ server, port: boundPort });
+      });
+      server.once('error', (err: NodeJS.ErrnoException) => {
+        if (err.code === 'EADDRINUSE' && portToTry !== 0) {
+          const fallbackServer = app.listen(0, host, () => {
+            const addr = fallbackServer.address();
+            const boundPort = typeof addr === 'object' && addr ? addr.port : 0;
+            resolve({ server: fallbackServer, port: boundPort });
+          });
+          fallbackServer.once('error', reject);
+        } else {
+          reject(err);
+        }
+      });
+    });
+
+  const { server: httpServer, port: actualPort } = await listenWithFallback(
+    preferredPort,
+    bindHost
+  );
   httpServer.requestTimeout = 10 * 60 * 1000;
+  (globalThis as { __amServerUrl?: string }).__amServerUrl = `http://127.0.0.1:${actualPort}`;
+  console.log(`AM CLIENT ${APP_VERSION} server running on http://127.0.0.1:${actualPort}`);
 }
 
 bootstrap();

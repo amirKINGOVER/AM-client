@@ -42,6 +42,8 @@ export interface ModrinthSearchHit {
   license: string;
   client_side: 'required' | 'optional' | 'unsupported' | 'unknown';
   server_side: 'required' | 'optional' | 'unsupported' | 'unknown';
+  source?: 'modrinth' | 'curseforge';
+  sourceUrl?: string;
 }
 
 export interface ModrinthDependency {

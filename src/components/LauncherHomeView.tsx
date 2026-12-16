@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpCircle,
   CheckCircle2,
   Cpu,
   Download,
+  FilePlus2,
   FolderOpen,
   Gamepad2,
   Layers,
@@ -61,6 +62,8 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
   const [refreshingMc, setRefreshingMc] = useState(false);
   const [updatingVersion, setUpdatingVersion] = useState(false);
   const [installingPack, setInstallingPack] = useState(false);
+  const [uploadingMod, setUploadingMod] = useState(false);
+  const jarUploadRef = useRef<HTMLInputElement | null>(null);
   const [packMessage, setPackMessage] = useState<string | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
   const [incompatibleMods, setIncompatibleMods] = useState<
@@ -168,8 +171,69 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
     await onRefreshState();
   };
 
+  const handleUploadModsHome = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (selected.length === 0) return;
+
+    const jarFiles = selected.filter((f) => f.name.toLowerCase().endsWith('.jar'));
+    if (jarFiles.length === 0) {
+      setPackError('Please select .jar mod files.');
+      return;
+    }
+    if (jarFiles.reduce((acc, f) => acc + f.size, 0) > 30 * 1024 * 1024) {
+      setPackError('Selected .jar batch exceeds 30 MB limit.');
+      return;
+    }
+
+    setUploadingMod(true);
+    setPackError(null);
+    setPackMessage(null);
+    try {
+      const payload = await Promise.all(
+        jarFiles.map(
+          (file) =>
+            new Promise<{ fileName: string; base64Data: string }>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                if (typeof reader.result === 'string') {
+                  resolve({ fileName: file.name, base64Data: reader.result });
+                } else {
+                  reject(new Error(`Unable to read ${file.name}`));
+                }
+              };
+              reader.onerror = () => reject(new Error(`Unable to read ${file.name}`));
+              reader.readAsDataURL(file);
+            })
+        )
+      );
+      const res = await clientApi.uploadMods(profile.id, payload);
+      await onRefreshState();
+      if (res.installed.length > 0) {
+        setPackMessage(
+          `Uploaded ${res.installed.map((m) => m.title).join(', ')} into ${profile.name}.`
+        );
+      }
+      if (res.errors.length > 0) {
+        setPackError(res.errors.join(' · '));
+      }
+    } catch (err) {
+      setPackError(err instanceof Error ? err.message : 'Failed to upload .jar mods');
+    } finally {
+      setUploadingMod(false);
+    }
+  };
+
   return (
     <div className="space-y-8">
+      <input
+        ref={jarUploadRef}
+        type="file"
+        accept=".jar"
+        multiple
+        className="hidden"
+        onChange={handleUploadModsHome}
+      />
       {/* Hero Launch Showcase */}
       <section className="relative rounded-xl overflow-hidden border border-white/10 bg-[#0E1119] min-h-[340px] flex flex-col justify-between">
         {!heroImgFailed ? (
@@ -223,7 +287,7 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
               Modular Fabric runtime with custom HUD layout, conflict-free
-              keybinds, Modrinth dependency management, and Sodium-grade render
+              keybinds, Modrinth &amp; CurseForge mods, and Sodium-grade render
               controls.
             </p>
 
@@ -389,7 +453,7 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
             onClick={() => onNavigate('mods')}
             className="text-xs text-cyan-400 hover:text-cyan-300 font-medium cursor-pointer"
           >
-            Browse Modrinth Catalog
+            Browse Modrinth &amp; CurseForge
           </button>
         </div>
 
@@ -463,6 +527,14 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
+              onClick={() => jarUploadRef.current?.click()}
+              disabled={uploadingMod}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              <FilePlus2 className="w-3.5 h-3.5" />
+              {uploadingMod ? 'Uploading...' : 'Upload .jar Mod'}
+            </button>
+            <button
               onClick={handleInstallOptimizationPack}
               disabled={installingPack}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-60 transition-colors cursor-pointer"
@@ -476,7 +548,7 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
               onClick={() => onNavigate('mods')}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium bg-[#141926] hover:bg-[#1C2233] text-slate-200 border border-white/10 transition-colors cursor-pointer"
             >
-              Browse All Modrinth Mods
+              Browse Modrinth &amp; CurseForge
             </button>
           </div>
         </div>

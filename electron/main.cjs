@@ -5,6 +5,31 @@ const { spawn } = require('child_process');
 
 let mainWindow = null;
 let serverProc = null;
+let backendBootError = null;
+
+function getBackendBaseUrl() {
+  return globalThis.__amServerUrl || 'http://127.0.0.1:3000';
+}
+
+function getLoadingSplashHtml(errorMessage) {
+  const escapedErr = errorMessage
+    ? String(errorMessage).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    : '';
+  return `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>AM CLIENT 2.0</title></head>
+<body style="margin:0;background:#080A0F;color:#F1F5F9;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;">
+  <div style="text-align:center;max-width:460px;padding:24px;">
+    <div style="font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#fff;">AM CLIENT 2.0</div>
+    ${
+      escapedErr
+        ? `<p style="margin-top:12px;font-size:13px;color:#FDA4AF;line-height:1.5;">Startup error: ${escapedErr}</p>`
+        : `<p style="margin-top:10px;font-size:13px;color:#94A3B8;">Starting launcher services...</p>`
+    }
+  </div>
+</body>
+</html>`)}`;
+}
 
 async function startBackendServer() {
   const appRoot = path.resolve(__dirname, '..');
@@ -29,24 +54,31 @@ async function startBackendServer() {
     }, 250);
   };
 
-  if (app.isPackaged) {
-    process.env.NODE_ENV = 'production';
-    const serverBundle = path.join(appRoot, 'dist-server', 'server.mjs');
-    await import(pathToFileURL(serverBundle).href);
-  } else {
-    const tsxBin = path.join(
-      appRoot,
-      'node_modules',
-      '.bin',
-      process.platform === 'win32' ? 'tsx.cmd' : 'tsx'
-    );
-    const serverEntry = path.join(appRoot, 'server.ts');
-    serverProc = spawn(tsxBin, [serverEntry], {
-      cwd: appRoot,
-      env: { ...process.env, ELECTRON_RUN: '1' },
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
-    });
+  try {
+    if (app.isPackaged) {
+      process.env.NODE_ENV = 'production';
+      const serverBundle = path.join(appRoot, 'dist-server', 'server.mjs');
+      await import(pathToFileURL(serverBundle).href);
+    } else {
+      const tsxBin = path.join(
+        appRoot,
+        'node_modules',
+        '.bin',
+        process.platform === 'win32' ? 'tsx.cmd' : 'tsx'
+      );
+      const serverEntry = path.join(appRoot, 'server.ts');
+      serverProc = spawn(tsxBin, [serverEntry], {
+        cwd: appRoot,
+        env: { ...process.env, ELECTRON_RUN: '1' },
+        stdio: 'inherit',
+        shell: process.platform === 'win32',
+      });
+    }
+  } catch (err) {
+    backendBootError = err instanceof Error ? err.message : String(err);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.loadURL(getLoadingSplashHtml(backendBootError));
+    }
   }
 }
 
@@ -56,6 +88,7 @@ function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
+    show: true,
     backgroundColor: '#080A0F',
     title: 'AM CLIENT 2.0',
     icon: path.join(__dirname, 'icon.png'),
@@ -65,6 +98,9 @@ function createWindow() {
       contextIsolation: true,
     },
   });
+
+  mainWindow.loadURL(getLoadingSplashHtml(backendBootError));
+  mainWindow.focus();
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://login.live.com/oauth20_authorize.srf')) {
@@ -90,6 +126,7 @@ function createWindow() {
           return;
         }
         handled = true;
+        const baseUrl = getBackendBaseUrl();
         try {
           const parsed = new URL(targetUrl);
           const code = parsed.searchParams.get('code');
@@ -97,13 +134,13 @@ function createWindow() {
             parsed.searchParams.get('error_description') ||
             parsed.searchParams.get('error');
           if (code) {
-            await fetch('http://localhost:3000/api/auth/microsoft/code', {
+            await fetch(`${baseUrl}/api/auth/microsoft/code`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ code }),
             }).catch(() => {});
           } else if (errMsg) {
-            await fetch('http://localhost:3000/api/auth/microsoft/event', {
+            await fetch(`${baseUrl}/api/auth/microsoft/event`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ ok: false, error: errMsg }),
@@ -140,10 +177,32 @@ function createWindow() {
     return { action: 'deny' };
   });
 
+  let attempts = 0;
   const tryLoad = () => {
-    fetch('http://localhost:3000/api/state')
-      .then(() => mainWindow && mainWindow.loadURL('http://localhost:3000'))
-      .catch(() => setTimeout(tryLoad, 350));
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (backendBootError) {
+      mainWindow.loadURL(getLoadingSplashHtml(backendBootError));
+      return;
+    }
+    const baseUrl = getBackendBaseUrl();
+    fetch(`${baseUrl}/api/state`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.loadURL(baseUrl);
+        }
+      })
+      .catch((err) => {
+        attempts += 1;
+        if (attempts >= 60) {
+          const msg = err instanceof Error ? err.message : 'Backend timeout';
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.loadURL(getLoadingSplashHtml(msg));
+          }
+          return;
+        }
+        setTimeout(tryLoad, 250);
+      });
   };
   tryLoad();
 
@@ -152,19 +211,33 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(async () => {
-  await startBackendServer();
-  createWindow();
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
-});
 
-app.on('window-all-closed', () => {
-  if (serverProc) {
-    serverProc.kill();
-    serverProc = null;
-  }
-  if (process.platform !== 'darwin') app.quit();
-});
+  app.whenReady().then(() => {
+    createWindow();
+    void startBackendServer();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (serverProc) {
+      serverProc.kill();
+      serverProc = null;
+    }
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
