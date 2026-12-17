@@ -50,6 +50,11 @@ async function startBackendServer() {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.destroy();
       }
+      try {
+        app.releaseSingleInstanceLock();
+      } catch {
+        // ignore lock release error
+      }
       app.exit(0);
     }, 250);
   };

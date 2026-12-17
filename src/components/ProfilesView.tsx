@@ -356,6 +356,12 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         </div>
       )}
 
+      {notice && (
+        <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200">
+          {notice}
+        </div>
+      )}
+
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-xs text-rose-200">
           {error}

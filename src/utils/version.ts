@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.0.3';
+export const APP_VERSION = '2.0.4';
 
 export function parseSemver(tagOrVersion: string | null | undefined): [number, number, number] | null {
   if (!tagOrVersion) return null;
