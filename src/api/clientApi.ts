@@ -9,10 +9,17 @@ import type {
   LaunchProgress,
   LaunchReport,
   LauncherSettings,
+  LocalServerStatus,
   MinecraftVersion,
   ModrinthProjectDetail,
   ModrinthSearchHit,
   ModrinthVersion,
+  SandboxingScanResult,
+  ServerConfig,
+  ServerInstance,
+  ServerSoftware,
+  ServerSoftwareInfo,
+  ServerSoftwareVersionsResponse,
   SystemMetrics,
 } from '../types/client.ts';
 
@@ -331,6 +338,134 @@ export const clientApi = {
       method: 'POST',
       body: JSON.stringify({ files }),
     }),
+
+  scanProfileSandbox: (profileId: string, mode?: 'standard' | 'strict') =>
+    apiRequest<SandboxingScanResult & { profile: ClientProfile }>(
+      `/api/profiles/${encodeURIComponent(profileId)}/mods/scan-sandbox`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ mode }),
+      }
+    ),
+
+  trustMod: (profileId: string, modId: string, trusted = true) =>
+    apiRequest<{ mod: InstalledMod; profile: ClientProfile }>(
+      `/api/profiles/${encodeURIComponent(profileId)}/mods/${encodeURIComponent(modId)}/trust`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ trusted }),
+      }
+    ),
+
+  getServerSoftwareCatalog: () =>
+    apiRequest<ServerSoftwareInfo[]>('/api/server-software'),
+
+  getServerSoftwareVersions: (software: ServerSoftware, mcVersion?: string) => {
+    const qs = mcVersion ? `?mcVersion=${encodeURIComponent(mcVersion)}` : '';
+    return apiRequest<ServerSoftwareVersionsResponse>(
+      `/api/server-software/${encodeURIComponent(software)}/versions${qs}`
+    );
+  },
+
+  listServers: () => apiRequest<ServerInstance[]>('/api/servers'),
+
+  createServer: (payload: {
+    name: string;
+    mcVersion: string;
+    software: ServerSoftware;
+    softwareVersion?: string;
+    ramMb?: number;
+    port?: number;
+    motd?: string;
+    iconVariant?: ServerInstance['iconVariant'];
+    sourceProfileId?: string | null;
+    eulaAccepted?: boolean;
+  }) =>
+    apiRequest<ServerInstance>('/api/servers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateServer: (
+    serverId: string,
+    patch: {
+      name?: string;
+      mcVersion?: string;
+      software?: ServerSoftware;
+      softwareVersion?: string;
+      iconVariant?: ServerInstance['iconVariant'];
+      config?: Partial<ServerConfig>;
+    }
+  ) =>
+    apiRequest<ServerInstance>(`/api/servers/${encodeURIComponent(serverId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  deleteServer: (serverId: string) =>
+    apiRequest<{ deleted: boolean; servers: ServerInstance[] }>(
+      `/api/servers/${encodeURIComponent(serverId)}`,
+      { method: 'DELETE' }
+    ),
+
+  startDedicatedServer: (serverId: string) =>
+    apiRequest<LocalServerStatus>(
+      `/api/servers/${encodeURIComponent(serverId)}/start`,
+      { method: 'POST' }
+    ),
+
+  importProfileModsToServer: (serverId: string, profileId: string) =>
+    apiRequest<{ copied: number; skipped: number; server: ServerInstance }>(
+      `/api/servers/${encodeURIComponent(serverId)}/import-profile`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ profileId }),
+      }
+    ),
+
+  toggleServerMod: (serverId: string, modId: string) =>
+    apiRequest<ServerInstance>(
+      `/api/servers/${encodeURIComponent(serverId)}/mods/${encodeURIComponent(modId)}/toggle`,
+      { method: 'PATCH' }
+    ),
+
+  removeServerMod: (serverId: string, modId: string) =>
+    apiRequest<ServerInstance>(
+      `/api/servers/${encodeURIComponent(serverId)}/mods/${encodeURIComponent(modId)}`,
+      { method: 'DELETE' }
+    ),
+
+  getDedicatedServerExportUrl: (serverId: string) =>
+    `/api/servers/${encodeURIComponent(serverId)}/export`,
+
+  getServerStatus: () => apiRequest<LocalServerStatus>('/api/server/status'),
+
+  getServerConfig: (profileId: string) =>
+    apiRequest<ServerConfig>(`/api/server/${encodeURIComponent(profileId)}/config`),
+
+  updateServerConfig: (profileId: string, patch: Partial<ServerConfig>) =>
+    apiRequest<ServerConfig>(`/api/server/${encodeURIComponent(profileId)}/config`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  startLocalServer: (profileId: string) =>
+    apiRequest<LocalServerStatus>(
+      `/api/server/${encodeURIComponent(profileId)}/start`,
+      { method: 'POST' }
+    ),
+
+  stopLocalServer: () =>
+    apiRequest<LocalServerStatus>('/api/server/stop', { method: 'POST' }),
+
+  sendServerCommand: (command: string) =>
+    apiRequest<LocalServerStatus>('/api/server/command', {
+      method: 'POST',
+      body: JSON.stringify({ command }),
+    }),
+
+  getServerExportUrl: (profileId: string) =>
+    `/api/server/${encodeURIComponent(profileId)}/export`,
 
   getAuthStatus: () =>
     apiRequest<{

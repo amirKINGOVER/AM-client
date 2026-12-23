@@ -13,6 +13,8 @@ import {
   Package,
   Play,
   RefreshCw,
+  Server,
+  Settings,
   Sliders,
   Terminal,
   Trash2,
@@ -40,6 +42,7 @@ interface LauncherHomeViewProps {
   onLaunch: () => void;
   onEnterGameViewport: () => void;
   onNavigate: (tab: string) => void;
+  onOpenModpackSettings?: (profile: ClientProfile) => void;
   onRefreshState: () => Promise<void>;
 }
 
@@ -55,6 +58,7 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
   onLaunch,
   onEnterGameViewport,
   onNavigate,
+  onOpenModpackSettings,
   onRefreshState,
 }) => {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -302,6 +306,14 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
               </button>
 
               <button
+                onClick={() => onNavigate('server')}
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-medium text-emerald-200 bg-[#141926]/90 hover:bg-[#1C2233] border border-emerald-500/30 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Server className="w-4 h-4 text-emerald-400" />
+                Launch Server
+              </button>
+
+              <button
                 onClick={onEnterGameViewport}
                 className="inline-flex items-center gap-2 px-4 py-3 rounded-lg text-sm font-medium text-slate-200 bg-[#141926]/90 hover:bg-[#1C2233] border border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
@@ -360,12 +372,24 @@ export const LauncherHomeView: React.FC<LauncherHomeViewProps> = ({
           <div className="w-full lg:w-80 bg-[#0D1018]/90 backdrop-blur-md border border-white/10 rounded-lg p-4 space-y-3 shrink-0">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Active Profile</span>
-              <button
-                onClick={() => onNavigate('profiles')}
-                className="text-cyan-400 hover:text-cyan-300 font-medium cursor-pointer"
-              >
-                Manage All
-              </button>
+              <div className="flex items-center gap-2">
+                {onOpenModpackSettings && (
+                  <button
+                    onClick={() => onOpenModpackSettings(profile)}
+                    className="p-1 rounded text-slate-300 hover:text-cyan-300 hover:bg-white/10 transition-colors cursor-pointer"
+                    title="Modpack Settings"
+                    aria-label={`Open settings for ${profile.name}`}
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  onClick={() => onNavigate('profiles')}
+                  className="text-cyan-400 hover:text-cyan-300 font-medium cursor-pointer"
+                >
+                  Manage All
+                </button>
+              </div>
             </div>
             <select
               value={profile.id}

@@ -131,6 +131,11 @@ export interface InstalledMod {
   installedAt: string;
   dependencies: string[];
   isAutoDependency?: boolean;
+  sandboxStatus?: 'safe' | 'warning' | 'blocked' | 'unscanned';
+  sandboxScore?: number;
+  sandboxReasons?: string[];
+  sandboxTrusted?: boolean;
+  sandboxScannedAt?: string;
   updateAvailable?: {
     versionId: string;
     versionNumber: string;
@@ -236,6 +241,87 @@ export interface MinecraftGameSettings {
   rawInput: boolean;
 }
 
+export type TunnelProvider = 'playit' | 'playhosting' | 'none';
+
+export type ServerSoftware =
+  | 'vanilla'
+  | 'fabric'
+  | 'quilt'
+  | 'forge'
+  | 'neoforge'
+  | 'paper'
+  | 'purpur'
+  | 'folia'
+  | 'velocity'
+  | 'waterfall';
+
+export interface ServerModEntry {
+  id: string;
+  projectId: string;
+  slug: string;
+  title: string;
+  fileName: string;
+  versionNumber: string;
+  sourceProfileId?: string;
+  enabled: boolean;
+  addedAt: string;
+  sandboxStatus?: 'safe' | 'warning' | 'blocked' | 'unscanned';
+}
+
+export interface ServerConfig {
+  engine: ServerSoftware;
+  softwareVersion: string;
+  port: number;
+  maxPlayers: number;
+  gamemode: 'survival' | 'creative' | 'adventure' | 'spectator';
+  difficulty: 'peaceful' | 'easy' | 'normal' | 'hard';
+  viewDistance: number;
+  motd: string;
+  onlineMode: boolean;
+  pvp: boolean;
+  whitelist: boolean;
+  hardcore: boolean;
+  spawnProtection: number;
+  ramMb: number;
+  jvmArgs: string;
+  eulaAccepted: boolean;
+  skipClientOnlyMods: boolean;
+  tunnelProvider: TunnelProvider;
+  customPublicAddress: string;
+}
+
+export interface ServerInstance {
+  id: string;
+  name: string;
+  mcVersion: string;
+  software: ServerSoftware;
+  softwareVersion: string;
+  linkedProfileId: string | null;
+  iconVariant: 'emerald' | 'cyan' | 'violet' | 'amber';
+  createdAt: string;
+  updatedAt: string;
+  lastStartedAt: string | null;
+  config: ServerConfig;
+  mods: ServerModEntry[];
+}
+
+export interface ServerSoftwareInfo {
+  id: ServerSoftware;
+  name: string;
+  category: 'vanilla' | 'modded' | 'plugin' | 'proxy';
+  description: string;
+  supportsMods: boolean;
+  supportsPlugins: boolean;
+}
+
+export interface ServerSoftwareVersionsResponse {
+  software: ServerSoftware;
+  mcVersions: string[];
+  selectedMcVersion: string;
+  builds: Array<{ id: string; label: string; stable: boolean }>;
+  note?: string;
+}
+
 export interface ClientProfile {
   id: string;
   name: string;
@@ -258,6 +344,7 @@ export interface ClientProfile {
   keybinds: KeybindEntry[];
   performance: PerformanceConfig;
   minecraftSettings: MinecraftGameSettings;
+  serverConfig?: Partial<ServerConfig>;
 }
 
 export interface AccountSession {
@@ -287,11 +374,19 @@ export interface LauncherSettings {
   defaultRamMb: number;
   javaPath: string;
   defaultGameDir: string;
+  sandboxingBeta: boolean;
+  sandboxingMode: 'standard' | 'strict';
+  defaultServerPort: number;
+  defaultTunnelProvider: TunnelProvider;
+  autoAcceptServerEula: boolean;
+  preferredDesktopRuntime?: 'rust' | 'electron';
 }
 
 export interface ClientAppState {
   activeProfileId: string;
   profiles: ClientProfile[];
+  servers?: ServerInstance[];
+  activeServerId?: string | null;
   account: AccountSession | null;
   accounts: AccountSession[];
   activeAccountId: string | null;
@@ -360,8 +455,53 @@ export interface GitHubRepoInfo {
     downloadUrl: string;
     downloads: number;
   }>;
+  linuxAssets?: Array<{
+    name: string;
+    size: number;
+    downloadUrl: string;
+    downloads: number;
+  }>;
   localExeAvailable: boolean;
   localExeName: string | null;
+}
+
+export interface SandboxingScanResult {
+  scanned: number;
+  safe: number;
+  warnings: number;
+  blocked: number;
+  trusted: number;
+  mode: 'standard' | 'strict';
+  results: Array<{
+    projectId: string;
+    title: string;
+    fileName: string;
+    status: 'safe' | 'warning' | 'blocked';
+    score: number;
+    reasons: string[];
+    quarantined: boolean;
+  }>;
+}
+
+export interface LocalServerStatus {
+  state: 'stopped' | 'preparing' | 'running' | 'stopping' | 'error';
+  serverId?: string | null;
+  profileId: string | null;
+  profileName: string | null;
+  mcVersion: string | null;
+  engine: ServerSoftware | null;
+  softwareVersion?: string | null;
+  port: number | null;
+  pid: number | null;
+  startedAt: string | null;
+  javaAvailable: boolean;
+  javaVersion: string | null;
+  lanAddresses: string[];
+  publicAddress: string | null;
+  logs: Array<{ ts: string; level: 'info' | 'warn' | 'error' | 'cmd'; line: string }>;
+  error: string | null;
+  modsCopied: number;
+  modsSkipped: number;
 }
 
 export interface ClientSelfUpdateStatus {

@@ -5,16 +5,19 @@ import type {
   ClientAppState,
   ClientProfile,
   LauncherSettings,
+  ServerInstance,
 } from '../src/types/client.ts';
 import {
   createDefaultProfile,
   DEFAULT_LAUNCHER_SETTINGS,
+  DEFAULT_SERVER_CONFIG,
 } from '../src/data/defaults.ts';
 
 export const DATA_ROOT = process.env.AM_DATA_DIR
   ? path.resolve(process.env.AM_DATA_DIR)
   : path.resolve(process.cwd(), 'am_client_data');
 export const PROFILES_ROOT = path.join(DATA_ROOT, 'profiles');
+export const SERVERS_ROOT = path.join(DATA_ROOT, 'servers');
 const STATE_FILE = path.join(DATA_ROOT, 'state.json');
 
 function ensureDir(dirPath: string): void {
@@ -407,6 +410,8 @@ function createInitialState(): ClientAppState {
   return {
     activeProfileId: competitive.id,
     profiles: [competitive, survival],
+    servers: [],
+    activeServerId: null,
     account: null,
     accounts: [],
     activeAccountId: null,
@@ -459,9 +464,34 @@ export function loadState(): ClientAppState {
       activeAccountId = migrated.id;
     }
 
+    const hydratedServers: ServerInstance[] = Array.isArray(parsed.servers)
+      ? parsed.servers.map((srv) => ({
+          ...srv,
+          software: srv.software || srv.config?.engine || 'fabric',
+          softwareVersion: srv.softwareVersion || srv.config?.softwareVersion || 'latest',
+          linkedProfileId: srv.linkedProfileId ?? null,
+          iconVariant: srv.iconVariant || 'emerald',
+          config: {
+            ...structuredClone(DEFAULT_SERVER_CONFIG),
+            ...(srv.config || {}),
+            engine: srv.config?.engine || srv.software || 'fabric',
+            softwareVersion:
+              srv.config?.softwareVersion || srv.softwareVersion || 'latest',
+          },
+          mods: Array.isArray(srv.mods) ? srv.mods : [],
+        }))
+      : [];
+
+    const activeServerId =
+      parsed.activeServerId && hydratedServers.some((s) => s.id === parsed.activeServerId)
+        ? parsed.activeServerId
+        : hydratedServers[0]?.id ?? null;
+
     const merged: ClientAppState = syncActiveAccountOnState({
       activeProfileId: parsed.activeProfileId || hydratedProfiles[0].id,
       profiles: hydratedProfiles,
+      servers: hydratedServers,
+      activeServerId,
       account: null,
       accounts,
       activeAccountId,

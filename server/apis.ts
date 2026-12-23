@@ -33,6 +33,7 @@ import {
   findBestJavaRuntime,
   launchMinecraftDirectly,
 } from './minecraftLauncher.ts';
+import { scanJarBuffer } from './sandbox.ts';
 
 const USER_AGENT = `AM-CLIENT/${APP_VERSION} (amclient.dev)`;
 
@@ -277,16 +278,46 @@ export async function installModToProfile(
     );
   }
   const buffer = Buffer.from(await jarRes.arrayBuffer());
-  const filePath = path.join(modsDir, primaryFile.filename);
+  const safeFileName = path
+    .basename(primaryFile.filename)
+    .replace(/[^a-zA-Z0-9._+-]/g, '_');
+  const filePath = path.resolve(modsDir, safeFileName);
+  if (!filePath.startsWith(path.resolve(modsDir) + path.sep)) {
+    throw new Error('Invalid mod destination path.');
+  }
   fs.writeFileSync(filePath, buffer);
 
   // Remove previous jar if replacing an existing version
   if (existing) {
-    const oldEnabledPath = path.join(modsDir, existing.fileName);
-    const oldDisabledPath = path.join(modsDir, `${existing.fileName}.disabled`);
-    if (existing.fileName !== primaryFile.filename) {
-      if (fs.existsSync(oldEnabledPath)) fs.unlinkSync(oldEnabledPath);
-      if (fs.existsSync(oldDisabledPath)) fs.unlinkSync(oldDisabledPath);
+    const oldSafe = path.basename(existing.fileName);
+    const oldEnabledPath = path.resolve(modsDir, oldSafe);
+    const oldDisabledPath = path.resolve(modsDir, `${oldSafe}.disabled`);
+    if (oldSafe !== safeFileName) {
+      if (oldEnabledPath.startsWith(path.resolve(modsDir) + path.sep) && fs.existsSync(oldEnabledPath)) {
+        fs.unlinkSync(oldEnabledPath);
+      }
+      if (oldDisabledPath.startsWith(path.resolve(modsDir) + path.sep) && fs.existsSync(oldDisabledPath)) {
+        fs.unlinkSync(oldDisabledPath);
+      }
+    }
+  }
+
+  let sandboxFields: Partial<InstalledMod> = {};
+  let nextEnabled = existing ? existing.enabled : true;
+  if (state.settings.sandboxingBeta && !existing?.sandboxTrusted) {
+    const verdict = await scanJarBuffer(buffer, {
+      fileName: safeFileName,
+      slug: project.slug,
+      mode: state.settings.sandboxingMode || 'standard',
+    });
+    sandboxFields = {
+      sandboxStatus: verdict.status,
+      sandboxScore: verdict.score,
+      sandboxReasons: verdict.reasons,
+      sandboxScannedAt: verdict.scannedAt,
+    };
+    if (verdict.status === 'blocked') {
+      nextEnabled = false;
     }
   }
 
@@ -299,22 +330,24 @@ export async function installModToProfile(
     iconUrl: project.icon_url || '',
     versionId: targetVersion.id,
     versionNumber: targetVersion.version_number,
-    fileName: primaryFile.filename,
+    fileName: safeFileName,
     fileSize: primaryFile.size || buffer.byteLength,
     sha512: primaryFile.hashes?.sha512 || '',
     downloadUrl: primaryFile.url,
     gameVersions: targetVersion.game_versions,
     loaders: targetVersion.loaders,
-    enabled: existing ? existing.enabled : true,
+    enabled: nextEnabled,
     installedAt: new Date().toISOString(),
     dependencies: requiredDeps
       .map((d) => d.project_id)
       .filter((id): id is string => Boolean(id)),
     isAutoDependency: existing ? existing.isAutoDependency : isAutoDependency,
     updateAvailable: null,
+    ...sandboxFields,
+    ...(existing?.sandboxTrusted ? { sandboxTrusted: true, sandboxStatus: 'safe' } : {}),
   };
 
-  if (!installedMod.enabled) {
+  if (!installedMod.enabled && fs.existsSync(filePath)) {
     fs.renameSync(filePath, `${filePath}.disabled`);
   }
 
@@ -340,9 +373,16 @@ export function toggleModInProfile(
   const mod = profile.mods.find((m) => m.projectId === projectId);
   if (!mod) return null;
 
-  const modsDir = getProfileModsDir(profileId);
-  const enabledPath = path.join(modsDir, mod.fileName);
-  const disabledPath = `${enabledPath}.disabled`;
+  const modsDir = path.resolve(getProfileModsDir(profileId));
+  const safeBase = path.basename(mod.fileName);
+  const enabledPath = path.resolve(modsDir, safeBase);
+  const disabledPath = path.resolve(modsDir, `${safeBase}.disabled`);
+  if (
+    !enabledPath.startsWith(modsDir + path.sep) ||
+    !disabledPath.startsWith(modsDir + path.sep)
+  ) {
+    return null;
+  }
 
   const nextEnabled = !mod.enabled;
   if (nextEnabled && fs.existsSync(disabledPath)) {
@@ -376,12 +416,17 @@ export function uninstallModFromProfile(
   const mod = profile.mods.find((m) => m.projectId === projectId);
   if (!mod) return false;
 
-  const modsDir = getProfileModsDir(profileId);
-  const enabledPath = path.join(modsDir, mod.fileName);
-  const disabledPath = `${enabledPath}.disabled`;
+  const modsDir = path.resolve(getProfileModsDir(profileId));
+  const safeBase = path.basename(mod.fileName);
+  const enabledPath = path.resolve(modsDir, safeBase);
+  const disabledPath = path.resolve(modsDir, `${safeBase}.disabled`);
 
-  if (fs.existsSync(enabledPath)) fs.unlinkSync(enabledPath);
-  if (fs.existsSync(disabledPath)) fs.unlinkSync(disabledPath);
+  if (enabledPath.startsWith(modsDir + path.sep) && fs.existsSync(enabledPath)) {
+    fs.unlinkSync(enabledPath);
+  }
+  if (disabledPath.startsWith(modsDir + path.sep) && fs.existsSync(disabledPath)) {
+    fs.unlinkSync(disabledPath);
+  }
 
   updateProfileInState(profileId, (p) => ({
     ...p,
@@ -1423,16 +1468,25 @@ let githubInfoCache: CachedItem<GitHubRepoInfo> | null = null;
 
 export function findLocalCompiledExe(): { filePath: string; fileName: string } | null {
   const appRoot = process.env.AM_APP_ROOT || process.cwd();
-  const distElectron = path.join(appRoot, 'dist-electron');
-  if (!fs.existsSync(distElectron)) return null;
-  const entries = fs.readdirSync(distElectron);
-  const setupExe = entries.find((f) => f.toLowerCase().endsWith('.exe') && f.toLowerCase().includes('setup'));
-  const anyExe = setupExe || entries.find((f) => f.toLowerCase().endsWith('.exe'));
-  if (!anyExe) return null;
-  return {
-    filePath: path.join(distElectron, anyExe),
-    fileName: anyExe,
-  };
+  const candidates = [
+    path.join(appRoot, 'src-tauri', 'target', 'release', 'bundle', 'nsis'),
+    path.join(appRoot, 'dist-electron'),
+  ];
+  for (const dir of candidates) {
+    if (!fs.existsSync(dir)) continue;
+    const entries = fs.readdirSync(dir);
+    const setupExe = entries.find(
+      (f) => f.toLowerCase().endsWith('.exe') && f.toLowerCase().includes('setup')
+    );
+    const anyExe = setupExe || entries.find((f) => f.toLowerCase().endsWith('.exe'));
+    if (anyExe) {
+      return {
+        filePath: path.join(dir, anyExe),
+        fileName: anyExe,
+      };
+    }
+  }
+  return null;
 }
 
 export async function getGitHubRepoInfo(forceRefresh = false): Promise<GitHubRepoInfo> {
@@ -1456,6 +1510,7 @@ export async function getGitHubRepoInfo(forceRefresh = false): Promise<GitHubRep
     license: 'Open Source',
     latestReleaseTag: null,
     exeAssets: [],
+    linuxAssets: [],
     localExeAvailable: Boolean(localExe),
     localExeName: localExe?.fileName || null,
   };
@@ -1497,12 +1552,23 @@ export async function getGitHubRepoInfo(forceRefresh = false): Promise<GitHubRep
         }>;
       }>;
       for (const rel of releases) {
-        const exes = (rel.assets || []).filter((a) =>
+        const assets = rel.assets || [];
+        const exes = assets.filter((a) =>
           a.name.toLowerCase().endsWith('.exe')
         );
-        if (exes.length > 0) {
+        const linuxFiles = assets.filter((a) => {
+          const lower = a.name.toLowerCase();
+          return lower.endsWith('.appimage') || lower.endsWith('.deb');
+        });
+        if (exes.length > 0 || linuxFiles.length > 0) {
           fallback.latestReleaseTag = rel.tag_name;
           fallback.exeAssets = exes.map((a) => ({
+            name: a.name,
+            size: a.size,
+            downloadUrl: a.browser_download_url,
+            downloads: a.download_count || 0,
+          }));
+          fallback.linuxAssets = linuxFiles.map((a) => ({
             name: a.name,
             size: a.size,
             downloadUrl: a.browser_download_url,
@@ -1539,6 +1605,8 @@ export async function exportWindowsBuilderBundle(): Promise<{
     'dist-electron',
     'am_client_data',
     '.git',
+    'target',
+    'binaries',
   ]);
 
   const walkAdd = (dir: string, relBase: string) => {

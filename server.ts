@@ -66,7 +66,35 @@ import {
 } from './server/store.ts';
 import { createDefaultProfile } from './src/data/defaults.ts';
 import { getLaunchProgress } from './server/minecraftLauncher.ts';
-import type { ClientProfile, ModCategory } from './src/types/client.ts';
+import { scanProfileMods, trustModInProfile } from './server/sandbox.ts';
+import {
+  createServerInstance,
+  deleteServerInstance,
+  exportDedicatedServerZip,
+  exportServerBundleZip,
+  getLocalServerStatus,
+  getServerConfigForProfile,
+  getServerInstance,
+  getServerSoftwareCatalog,
+  getServerSoftwareVersions,
+  importProfileModsToServer,
+  listServerInstances,
+  removeServerMod,
+  sendLocalServerCommand,
+  startDedicatedServer,
+  startLocalServer,
+  stopLocalServer,
+  toggleServerMod,
+  updateServerConfigForProfile,
+  updateServerInstance,
+} from './server/mcServer.ts';
+import type {
+  ClientProfile,
+  ModCategory,
+  ServerConfig,
+  ServerInstance,
+  ServerSoftware,
+} from './src/types/client.ts';
 
 const PORT = 3000;
 
@@ -617,6 +645,270 @@ async function bootstrap() {
       res.status(400).json({
         error:
           err instanceof Error ? err.message : 'Custom mod upload failed',
+      });
+    }
+  });
+
+  // --- Sandboxing Beta (Static JAR Malware Scanner & Trust Override) ---
+  app.post('/api/profiles/:id/mods/scan-sandbox', async (req, res) => {
+    try {
+      const mode =
+        req.body?.mode === 'strict'
+          ? 'strict'
+          : req.body?.mode === 'standard'
+            ? 'standard'
+            : undefined;
+      const report = await scanProfileMods(req.params.id, mode);
+      const state = loadState();
+      const profile = state.profiles.find((p) => p.id === req.params.id);
+      res.json({ ...report, profile });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Sandbox scan failed',
+      });
+    }
+  });
+
+  app.post('/api/profiles/:id/mods/:modId/trust', (req, res) => {
+    const trusted = req.body?.trusted !== false;
+    const mod = trustModInProfile(req.params.id, req.params.modId, trusted);
+    if (!mod) {
+      res.status(404).json({ error: 'Mod not found in profile' });
+      return;
+    }
+    const state = loadState();
+    const profile = state.profiles.find((p) => p.id === req.params.id);
+    res.json({ mod, profile });
+  });
+
+  // --- Dedicated Persistent Servers & All Server Software Versions ---
+  app.get('/api/server-software', (_req, res) => {
+    res.json(getServerSoftwareCatalog());
+  });
+
+  app.get('/api/server-software/:software/versions', async (req, res) => {
+    try {
+      const mcVersion =
+        typeof req.query.mcVersion === 'string' && req.query.mcVersion.trim()
+          ? req.query.mcVersion.trim()
+          : undefined;
+      res.json(await getServerSoftwareVersions(req.params.software, mcVersion));
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to fetch software versions',
+      });
+    }
+  });
+
+  app.get('/api/servers', (_req, res) => {
+    res.json(listServerInstances());
+  });
+
+  app.post('/api/servers', (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        name?: string;
+        mcVersion?: string;
+        software?: ServerSoftware;
+        softwareVersion?: string;
+        ramMb?: number;
+        port?: number;
+        motd?: string;
+        iconVariant?: ServerInstance['iconVariant'];
+        sourceProfileId?: string | null;
+        eulaAccepted?: boolean;
+      };
+      const server = createServerInstance({
+        name: String(body.name || 'My Minecraft Server'),
+        mcVersion: String(body.mcVersion || '1.21.4'),
+        software: body.software || 'paper',
+        softwareVersion: body.softwareVersion,
+        ramMb: body.ramMb,
+        port: body.port,
+        motd: body.motd,
+        iconVariant: body.iconVariant,
+        sourceProfileId: body.sourceProfileId || null,
+        eulaAccepted: body.eulaAccepted,
+      });
+      res.status(201).json(server);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to create server',
+      });
+    }
+  });
+
+  app.get('/api/servers/:serverId', (req, res) => {
+    const srv = getServerInstance(req.params.serverId);
+    if (!srv) {
+      res.status(404).json({ error: 'Server not found' });
+      return;
+    }
+    res.json(srv);
+  });
+
+  app.patch('/api/servers/:serverId', (req, res) => {
+    try {
+      const updated = updateServerInstance(req.params.serverId, req.body || {});
+      if (!updated) {
+        res.status(404).json({ error: 'Server not found' });
+        return;
+      }
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update server',
+      });
+    }
+  });
+
+  app.delete('/api/servers/:serverId', (req, res) => {
+    try {
+      const deleted = deleteServerInstance(req.params.serverId);
+      if (!deleted) {
+        res.status(404).json({ error: 'Server not found' });
+        return;
+      }
+      res.json({ deleted: true, servers: listServerInstances() });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to delete server',
+      });
+    }
+  });
+
+  app.post('/api/servers/:serverId/start', async (req, res) => {
+    try {
+      res.json(await startDedicatedServer(req.params.serverId));
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to start server',
+      });
+    }
+  });
+
+  app.post('/api/servers/:serverId/import-profile', (req, res) => {
+    try {
+      const profileId = String(req.body?.profileId || '');
+      if (!profileId) {
+        res.status(400).json({ error: 'profileId is required' });
+        return;
+      }
+      res.json(importProfileModsToServer(req.params.serverId, profileId));
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to import profile mods',
+      });
+    }
+  });
+
+  app.patch('/api/servers/:serverId/mods/:modId/toggle', (req, res) => {
+    const updated = toggleServerMod(req.params.serverId, req.params.modId);
+    if (!updated) {
+      res.status(404).json({ error: 'Server or mod not found' });
+      return;
+    }
+    res.json(updated);
+  });
+
+  app.delete('/api/servers/:serverId/mods/:modId', (req, res) => {
+    const updated = removeServerMod(req.params.serverId, req.params.modId);
+    if (!updated) {
+      res.status(404).json({ error: 'Server or mod not found' });
+      return;
+    }
+    res.json(updated);
+  });
+
+  app.get('/api/servers/:serverId/export', async (req, res) => {
+    try {
+      const { buffer, filename } = await exportDedicatedServerZip(req.params.serverId);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Server export failed',
+      });
+    }
+  });
+
+  // --- Launch Server (Localhost Minecraft Dedicated Server + Tunneling Export) ---
+  app.get('/api/server/status', async (_req, res) => {
+    try {
+      res.json(await getLocalServerStatus());
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to load server status',
+      });
+    }
+  });
+
+  app.get('/api/server/:profileId/config', (req, res) => {
+    try {
+      res.json(getServerConfigForProfile(req.params.profileId));
+    } catch (err) {
+      res.status(404).json({
+        error: err instanceof Error ? err.message : 'Profile not found',
+      });
+    }
+  });
+
+  app.patch('/api/server/:profileId/config', (req, res) => {
+    try {
+      const updated = updateServerConfigForProfile(
+        req.params.profileId,
+        (req.body || {}) as Partial<ServerConfig>
+      );
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid server config',
+      });
+    }
+  });
+
+  app.post('/api/server/:profileId/start', async (req, res) => {
+    try {
+      const status = await startLocalServer(req.params.profileId);
+      res.json(status);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to start server',
+      });
+    }
+  });
+
+  app.post('/api/server/stop', async (_req, res) => {
+    try {
+      res.json(await stopLocalServer());
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to stop server',
+      });
+    }
+  });
+
+  app.post('/api/server/command', (req, res) => {
+    try {
+      const cmd = String(req.body?.command || '');
+      res.json(sendLocalServerCommand(cmd));
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to send command',
+      });
+    }
+  });
+
+  app.get('/api/server/:profileId/export', async (req, res) => {
+    try {
+      const { buffer, filename } = await exportServerBundleZip(req.params.profileId);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(buffer);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Server export failed',
       });
     }
   });

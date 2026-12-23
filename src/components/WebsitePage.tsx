@@ -49,32 +49,32 @@ const COPY = {
     navOpenSource: 'Open Source',
     openLauncher: 'Open Web Launcher',
     viewReleasesNav: 'GitHub Releases',
-    heroKicker: `v${APP_VERSION} · Minecraft Java 1.19.4 – 26.4 · Fabric Loader · Windows x64 · Open Source`,
+    heroKicker: `v${APP_VERSION} · Minecraft Java 1.19.4 – 26.4 · Windows & Linux · Open Source`,
     heroTitle: 'Direct Minecraft Java Launcher, Built for Speed and Control',
     heroDesc:
-      `AM CLIENT 2.0 (v${APP_VERSION}) launches Minecraft Java Edition directly without external launchers—with Official Microsoft accounts, Offline & Modrinth multi-account switching, persistent settings & resource packs, and Discord-style in-app auto-updates.`,
+      `AM CLIENT 2.0 (v${APP_VERSION}) launches Minecraft Java Edition & local servers directly on Windows and Linux—with Launch Server (localhost, playit.gg & PlayHosting), Sandboxing Beta mod screening, Modpack Gear settings, and in-app auto-updates.`,
     downloadExeCta: 'Download Windows .exe',
     downloadBuilderCta: 'Download .EXE Builder (.zip)',
     viewGithubCta: 'View on GitHub',
     langSwitch: 'العربية',
     capHeading: 'Engineered Architecture',
-    capSub: 'Four core systems built for fast direct execution, official accounts, persistent configs, and one-click updates.',
+    capSub: 'Core systems built for fast execution, local servers, mod safety, and cross-platform play.',
     caps: [
       {
-        title: '01. Fast Direct Launch & Auto Runtimes',
-        body: 'Spawns Minecraft Java Edition directly with cached parallel Java 21 & 25 discovery, fast asset verification, low-latency G1GC tuning, and crash diagnostics.',
+        title: '01. Launch Server (Localhost & External)',
+        body: 'Start a Fabric or Vanilla server right on localhost with live console logs, or export a ready-to-upload server pack for playit.gg, PlayHosting, and Aternos.',
       },
       {
-        title: '02. Official Microsoft & Multi-Account',
-        body: 'Sign in with real Microsoft Xbox Live accounts (with automatic token refresh), Offline mode, Modrinth, or Mojang lookup—switch accounts and customize avatars anytime.',
+        title: '02. Modpack Gear Settings & Sandboxing Beta',
+        body: 'Configure every modpack from a dedicated gear modal—and enable Sandboxing Beta to automatically scan and quarantine suspicious .jar mods with false-positive trust overrides.',
       },
       {
-        title: '03. Persistent Settings, Packs & Modpacks',
-        body: 'Preserves your in-game options.txt, enabled resource packs, keybinds, and mods across restarts—plus Modrinth modpack downloads and local .mrpack/.zip uploads.',
+        title: '03. Modrinth, CurseForge & Custom .JAR',
+        body: 'Switch seamlessly between Modrinth and CurseForge, upload custom .jar mods, and preserve your options.txt, resource packs, and keybinds across updates.',
       },
       {
-        title: '04. Discord-Style In-App Auto-Updates',
-        body: 'Downloads and applies new GitHub Releases silently right inside the app and restarts automatically—keeping all profiles, mods, and isolated HUD configs intact.',
+        title: '04. Windows & Linux Desktop Releases',
+        body: 'Available natively for Windows (.exe Setup & Portable) and Linux (.AppImage & .deb) with organized settings and Discord-style Windows in-app updates.',
       },
     ],
     guideHeading: 'Setup & Usage Instructions',
@@ -142,32 +142,32 @@ const COPY = {
     navOpenSource: 'مفتوح المصدر',
     openLauncher: 'فتح اللانشر بالمتصفح',
     viewReleasesNav: 'إصدارات GitHub',
-    heroKicker: `الإصدار ${APP_VERSION} · ماينكرافت جافا 1.19.4 – 26.4 · فابريك · ويندوز x64 · مفتوح المصدر`,
+    heroKicker: `الإصدار ${APP_VERSION} · ماينكرافت جافا 1.19.4 – 26.4 · ويندوز ولينكس · مفتوح المصدر`,
     heroTitle: 'لانشر ماينكرافت جافا مباشر، مصمم للسرعة والتحكم الكامل',
     heroDesc:
-      `يشغّل AM CLIENT 2.0 (v${APP_VERSION}) لعبة Minecraft Java Edition مباشرةً بسرعة فائقة دون اللانشر الرسمي—مع دعم حسابات Microsoft الأصلية وOffline وModrinth، وحفظ إعدادات اللعبة والريسورس باك، والتحديث الذاتي داخل التطبيق مثل Discord.`,
+      `يشغّل AM CLIENT 2.0 (v${APP_VERSION}) اللعبة والسيرفرات المحلية مباشرةً على ويندوز ولينكس—مع ميزة Launch Server (localhost و playit.gg و PlayHosting)، و Sandboxing Beta لفحص المودات، وإعدادات المودباك الكاملة.`,
     downloadExeCta: 'تحميل ملف Windows .exe',
     downloadBuilderCta: 'تحميل حزمة بناء .EXE (.zip)',
     viewGithubCta: 'مشاهدة المشروع على GitHub',
     langSwitch: 'English',
     capHeading: 'البنية الهندسية للانشر',
-    capSub: 'أربعة أنظمة أساسية للتشغيل السريع، الحسابات الأصلية، حفظ الإعدادات، والتحديث التلقائي.',
+    capSub: 'أنظمة متكاملة للتشغيل السريع، استضافة السيرفرات، حماية المودات، ودعم ويندوز ولينكس.',
     caps: [
       {
-        title: '01. تشغيل مباشر فائق السرعة عبر Java',
-        body: 'يشغّل Minecraft Java Edition مباشرةً مع اكتشاف متوازي وسريع لـ Java 21 و25، والتحقق السريع من الملفات، وتحسينات G1GC لأداء وسلاسة أعلى.',
+        title: '01. Launch Server (محلي وخارجي)',
+        body: 'شغّل سيرفر Fabric أو Vanilla مباشرة على localhost مع كونسول مباشر، أو صدّر حزمة سيرفر جاهزة لـ playit.gg و PlayHosting و Aternos.',
       },
       {
-        title: '02. حسابات Microsoft الأصلية والمتعددة',
-        body: 'سجّل الدخول بحساب Microsoft / Xbox Live الأصلي مع تجديد تلقائي للجلسة، أو بحسابات Offline وModrinth وMojang، مع التبديل الفوري وتخصيص الصور.',
+        title: '02. إعدادات المودباك و Sandboxing Beta',
+        body: 'زر ترس مخصص لكل مودباك يجمع جميع إعداداته—مع وضع Sandboxing Beta لحظر المودات المشبوهة تلقائياً وإمكانية استثناء المودات الموثوقة.',
       },
       {
-        title: '03. حفظ الإعدادات والريسورس باك والمودات',
-        body: 'يحفظ إعدادات اللعبة الداخلية وملفات الريسورس باك وأزرار التحكم والمودات دون مسحها عند إعادة الدخول—مع تحميل ورفع حزم Modpacks.',
+        title: '03. Modrinth و CurseForge ورفع .JAR',
+        body: 'تبديل فوري بين Modrinth و CurseForge ورفع ملفات .jar يدوياً مع الحفاظ الكامل على إعدادات اللعبة والريسورس باك.',
       },
       {
-        title: '04. تحديث ذاتي داخل اللانشر مثل Discord',
-        body: 'يحمّل التحديثات الجديدة من GitHub Releases بصمت داخل اللانشر ويعيد تشغيل نفسه تلقائياً مع الحفاظ الكامل على البروفايلات والمودات والـ HUD.',
+        title: '04. نسختان لويندوز ولينكس',
+        body: 'متوفر بنسخة Windows (.exe) ونسخة Linux (.AppImage و .deb) مع إعدادات منظمة بأقسام وتحديث تلقائي داخل التطبيق.',
       },
     ],
     guideHeading: 'تعليمات التثبيت والاستخدام',
@@ -242,6 +242,7 @@ async function fetchGitHubPublicFallback(): Promise<GitHubRepoInfo> {
     license: 'Open Source',
     latestReleaseTag: null,
     exeAssets: [],
+    linuxAssets: [],
     localExeAvailable: false,
     localExeName: null,
   };
@@ -651,6 +652,9 @@ export const WebsitePage: React.FC<WebsitePageProps> = ({ onOpenLauncher }) => {
 
                 {githubInfo?.exeAssets && githubInfo.exeAssets.length > 0 ? (
                   <div className="space-y-2">
+                    <div className="text-[11px] font-semibold text-slate-400">
+                      Windows (x64)
+                    </div>
                     {githubInfo.exeAssets.map((asset) => (
                       <a
                         key={asset.name}
@@ -686,6 +690,34 @@ export const WebsitePage: React.FC<WebsitePageProps> = ({ onOpenLauncher }) => {
                   <p className="text-xs text-slate-400 leading-relaxed">
                     {t.dlNoReleaseNote}
                   </p>
+                )}
+
+                {githubInfo?.linuxAssets && githubInfo.linuxAssets.length > 0 && (
+                  <div className="space-y-2 pt-3 border-t border-white/8">
+                    <div className="text-[11px] font-semibold text-slate-400">
+                      Linux (x64 — AppImage &amp; .deb)
+                    </div>
+                    {githubInfo.linuxAssets.map((asset) => (
+                      <a
+                        key={asset.name}
+                        href={asset.downloadUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-emerald-600/12 hover:bg-emerald-600/20 border border-emerald-500/30 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-white truncate font-mono">
+                            {asset.name}
+                          </div>
+                          <div className="text-xs text-slate-400 font-mono tabular-nums">
+                            {(asset.size / (1024 * 1024)).toFixed(1)} MB ·{' '}
+                            {asset.downloads.toLocaleString()} downloads
+                          </div>
+                        </div>
+                        <Download className="w-4 h-4 text-emerald-300 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>

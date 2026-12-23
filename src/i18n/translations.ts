@@ -10,6 +10,7 @@ export const TRANSLATIONS: Record<
     navHudEditor: string;
     navKeybinds: string;
     navPerformance: string;
+    navServer: string;
     navSettings: string;
     launchGame: string;
     launching: string;
@@ -29,6 +30,7 @@ export const TRANSLATIONS: Record<
     navHudEditor: 'HUD Editor',
     navKeybinds: 'Keybinds',
     navPerformance: 'Performance',
+    navServer: 'Launch Server',
     navSettings: 'Settings',
     launchGame: 'Launch Client',
     launching: 'Preparing Launch...',
@@ -47,6 +49,7 @@ export const TRANSLATIONS: Record<
     navHudEditor: 'Editor HUD',
     navKeybinds: 'Controles',
     navPerformance: 'Rendimiento',
+    navServer: 'Lanzar Servidor',
     navSettings: 'Ajustes',
     launchGame: 'Iniciar Cliente',
     launching: 'Preparando...',
@@ -65,6 +68,7 @@ export const TRANSLATIONS: Record<
     navHudEditor: 'Éditeur HUD',
     navKeybinds: 'Raccourcis',
     navPerformance: 'Performance',
+    navServer: 'Lancer Serveur',
     navSettings: 'Paramètres',
     launchGame: 'Lancer le Client',
     launching: 'Préparation...',
@@ -83,6 +87,7 @@ export const TRANSLATIONS: Record<
     navHudEditor: 'HUD-Editor',
     navKeybinds: 'Tastenbelegung',
     navPerformance: 'Leistung',
+    navServer: 'Server Starten',
     navSettings: 'Einstellungen',
     launchGame: 'Client Starten',
     launching: 'Startet...',
@@ -101,6 +106,7 @@ export const TRANSLATIONS: Record<
     navHudEditor: 'HUDエディタ',
     navKeybinds: 'キー設定',
     navPerformance: 'パフォーマンス',
+    navServer: 'サーバー起動',
     navSettings: '設定',
     launchGame: 'クライアント起動',
     launching: '起動準備中...',

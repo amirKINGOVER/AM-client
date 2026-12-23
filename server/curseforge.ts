@@ -20,6 +20,7 @@ import {
   reconcileProfileModsFromDisk,
   updateProfileInState,
 } from './store.ts';
+import { scanJarBuffer } from './sandbox.ts';
 
 const CF_FETCH_HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AM-CLIENT/2.0',
@@ -730,6 +731,26 @@ export async function installCurseForgeModToProfile(
 
   const sha512 = crypto.createHash('sha512').update(buffer).digest('hex');
 
+  let sandboxFields: Partial<InstalledMod> = {};
+  let nextEnabled = true;
+  if (state.settings.sandboxingBeta && !existing?.sandboxTrusted) {
+    const verdict = await scanJarBuffer(buffer, {
+      fileName: safeName,
+      slug: detail.slug,
+      mode: state.settings.sandboxingMode || 'standard',
+    });
+    sandboxFields = {
+      sandboxStatus: verdict.status,
+      sandboxScore: verdict.score,
+      sandboxReasons: verdict.reasons,
+      sandboxScannedAt: verdict.scannedAt,
+    };
+    if (verdict.status === 'blocked') {
+      nextEnabled = false;
+      fs.renameSync(destPath, `${destPath}.disabled`);
+    }
+  }
+
   const installedMod: InstalledMod = {
     projectId: detail.id,
     slug: detail.slug,
@@ -745,11 +766,13 @@ export async function installCurseForgeModToProfile(
     downloadUrl: primaryFile.url,
     gameVersions: chosenVersion.game_versions,
     loaders: ['fabric'],
-    enabled: true,
+    enabled: nextEnabled,
     installedAt: new Date().toISOString(),
     dependencies: [],
     isAutoDependency: false,
     updateAvailable: null,
+    ...sandboxFields,
+    ...(existing?.sandboxTrusted ? { sandboxTrusted: true, sandboxStatus: 'safe' } : {}),
   };
 
   updateProfileInState(profileId, (p) => {
@@ -1060,6 +1083,29 @@ export async function uploadCustomModsToProfile(
     fs.writeFileSync(destPath, buffer);
     const sha512 = crypto.createHash('sha512').update(buffer).digest('hex');
 
+    let sandboxFields: Partial<InstalledMod> = {};
+    let modEnabled = true;
+    if (state.settings.sandboxingBeta) {
+      const verdict = await scanJarBuffer(buffer, {
+        fileName: safeFileName,
+        slug: modSlug,
+        mode: state.settings.sandboxingMode || 'standard',
+      });
+      sandboxFields = {
+        sandboxStatus: verdict.status,
+        sandboxScore: verdict.score,
+        sandboxReasons: verdict.reasons,
+        sandboxScannedAt: verdict.scannedAt,
+      };
+      if (verdict.status === 'blocked') {
+        modEnabled = false;
+        fs.renameSync(destPath, `${destPath}.disabled`);
+        errors.push(
+          `Blocked by Sandboxing Beta: "${modTitle}" (${verdict.reasons[0] || 'suspicious pattern'}). You can review or Trust & Allow it inside Mod Browser.`
+        );
+      }
+    }
+
     installed.push({
       projectId: `local-${modSlug}`,
       slug: modSlug,
@@ -1075,11 +1121,12 @@ export async function uploadCustomModsToProfile(
       downloadUrl: '',
       gameVersions: [profile.mcVersion],
       loaders: [modLoader],
-      enabled: true,
+      enabled: modEnabled,
       installedAt: new Date().toISOString(),
       dependencies: deps,
       isAutoDependency: false,
       updateAvailable: null,
+      ...sandboxFields,
     });
   }
 

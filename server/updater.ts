@@ -20,7 +20,7 @@ function getCurrentAppVersion(): string {
   } catch {
     // ignore read error
   }
-  return '2.0.4';
+  return '2.1.0';
 }
 
 function parseSemver(tagOrVersion: string | null | undefined): [number, number, number] | null {
@@ -180,7 +180,9 @@ export async function startSelfUpdate(options?: {
       ...updateStatus,
       state: 'error',
       error:
-        'In-app automatic update runs inside the installed Windows desktop app. Download and launch AM CLIENT 2.0 on Windows to use one-click updates.',
+        process.platform === 'linux'
+          ? 'On Linux, download the latest .AppImage or .deb package directly from GitHub Releases or the AM CLIENT website.'
+          : 'In-app automatic update runs inside the installed Windows desktop app. Download and launch AM CLIENT 2.0 on Windows to use one-click updates.',
     };
     return getSelfUpdateStatus();
   }

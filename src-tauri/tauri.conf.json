@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AM CLIENT 2.0",
+  "version": "2.1.0",
+  "identifier": "dev.amclient.launcher",
+  "build": {
+    "beforeDevCommand": "",
+    "devUrl": "http://127.0.0.1:3000/#launcher",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AM CLIENT 2.0",
+        "width": 1380,
+        "height": 860,
+        "minWidth": 980,
+        "minHeight": 640,
+        "decorations": false,
+        "resizable": true,
+        "center": true,
+        "backgroundColor": "#080A0F"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi", "appimage", "deb"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "externalBin": ["binaries/am-backend"],
+    "resources": {
+      "../dist": "dist"
+    },
+    "category": "Game",
+    "shortDescription": "Lightweight Rust Minecraft Java Client & Server Manager",
+    "longDescription": "AM CLIENT 2.0 rebuilt on Rust & Tauri v2 using the native OS WebView — zero Chromium bloat, custom playful titlebar, Sandboxing Beta, and persistent multi-server hosting.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    },
+    "linux": {
+      "deb": {
+        "depends": []
+      }
+    }
+  }
+}

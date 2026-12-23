@@ -10,6 +10,8 @@ import {
   Package,
   RefreshCw,
   Search,
+  Settings,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -27,6 +29,8 @@ import type {
 interface ModBrowserViewProps {
   profile: ClientProfile;
   profiles: ClientProfile[];
+  sandboxingMode?: 'standard' | 'strict';
+  onOpenModpackSettings?: (profile: ClientProfile) => void;
   onSelectProfile: (id: string) => Promise<void>;
   onRefreshState: () => Promise<void>;
 }
@@ -61,6 +65,8 @@ function readFileAsBase64(file: File): Promise<string> {
 export const ModBrowserView: React.FC<ModBrowserViewProps> = ({
   profile,
   profiles,
+  sandboxingMode = 'standard',
+  onOpenModpackSettings,
   onSelectProfile,
   onRefreshState,
 }) => {
@@ -87,6 +93,7 @@ export const ModBrowserView: React.FC<ModBrowserViewProps> = ({
     null
   );
   const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [scanningSandbox, setScanningSandbox] = useState(false);
 
   // Target & Upload state
   const [packCreateNewProfile, setPackCreateNewProfile] = useState(true);
@@ -438,6 +445,35 @@ export const ModBrowserView: React.FC<ModBrowserViewProps> = ({
     }
   };
 
+  const handleScanSandbox = async () => {
+    setScanningSandbox(true);
+    setError(null);
+    try {
+      const report = await clientApi.scanProfileSandbox(
+        targetProfile.id,
+        sandboxingMode
+      );
+      await onRefreshState();
+      setNotice(
+        `Sandboxing scan complete: ${report.safe} safe, ${report.warnings} warning(s), ${report.blocked} blocked.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sandbox scan failed');
+    } finally {
+      setScanningSandbox(false);
+    }
+  };
+
+  const handleTrustMod = async (modId: string) => {
+    try {
+      await clientApi.trustMod(targetProfile.id, modId, true);
+      await onRefreshState();
+      setNotice('Mod marked as trusted and re-enabled.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to trust mod');
+    }
+  };
+
   const handleTargetProfileChange = async (nextId: string) => {
     setTargetProfileId(nextId);
     if (nextId !== profile.id) {
@@ -605,6 +641,17 @@ export const ModBrowserView: React.FC<ModBrowserViewProps> = ({
               </option>
             ))}
           </select>
+          {onOpenModpackSettings && (
+            <button
+              type="button"
+              onClick={() => onOpenModpackSettings(targetProfile)}
+              className="p-2 rounded-lg text-slate-300 hover:text-cyan-300 bg-[#080A0F] hover:bg-white/10 border border-white/12 transition-colors cursor-pointer"
+              title="Modpack Settings"
+              aria-label={`Open settings for ${targetProfile.name}`}
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -966,7 +1013,15 @@ export const ModBrowserView: React.FC<ModBrowserViewProps> = ({
             <span className="text-xs text-slate-400 font-mono">
               Directory: {targetProfile.gameDir}/mods
             </span>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={handleScanSandbox}
+                disabled={scanningSandbox || targetProfile.mods.length === 0}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/30 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {scanningSandbox ? 'Scanning...' : 'Scan Mods'}
+              </button>
               <a
                 href={clientApi.getDesktopBundleUrl(targetProfile.id)}
                 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition-colors whitespace-nowrap shrink-0"
@@ -1066,11 +1121,46 @@ export const ModBrowserView: React.FC<ModBrowserViewProps> = ({
                           <span>{mod.fileName}</span>
                           <span aria-hidden="true">·</span>
                           <span>{(mod.fileSize / 1024).toFixed(0)} KB</span>
+                          {(mod.sandboxTrusted ||
+                            (mod.sandboxStatus &&
+                              mod.sandboxStatus !== 'unscanned')) && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={
+                                  mod.sandboxTrusted ||
+                                  mod.sandboxStatus === 'safe'
+                                    ? 'text-emerald-400'
+                                    : mod.sandboxStatus === 'blocked'
+                                      ? 'text-rose-400'
+                                      : 'text-amber-400'
+                                }
+                              >
+                                {mod.sandboxTrusted
+                                  ? 'Trusted'
+                                  : mod.sandboxStatus === 'blocked'
+                                    ? 'Blocked by Sandbox'
+                                    : mod.sandboxStatus === 'warning'
+                                      ? 'Sandbox Warning'
+                                      : 'Safe'}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2.5 shrink-0">
+                      {(mod.sandboxStatus === 'blocked' ||
+                        mod.sandboxStatus === 'warning') &&
+                        !mod.sandboxTrusted && (
+                          <button
+                            onClick={() => handleTrustMod(mod.projectId)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Trust &amp; Allow
+                          </button>
+                        )}
                       {mod.updateAvailable && (
                         <button
                           onClick={() =>

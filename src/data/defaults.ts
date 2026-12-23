@@ -8,6 +8,7 @@ import type {
   MinecraftGameSettings,
   PerformanceConfig,
   ScoreboardCustomConfig,
+  ServerConfig,
 } from '../types/client.ts';
 
 export const DEFAULT_HUD_ELEMENTS: HudElementConfig[] = [
@@ -377,6 +378,28 @@ export const DEFAULT_MINECRAFT_SETTINGS: MinecraftGameSettings = {
   rawInput: true,
 };
 
+export const DEFAULT_SERVER_CONFIG: ServerConfig = {
+  engine: 'fabric',
+  softwareVersion: 'latest',
+  port: 25565,
+  maxPlayers: 10,
+  gamemode: 'survival',
+  difficulty: 'normal',
+  viewDistance: 10,
+  motd: 'AM CLIENT 2.0 Server — Hosted on Localhost',
+  onlineMode: true,
+  pvp: true,
+  whitelist: false,
+  hardcore: false,
+  spawnProtection: 0,
+  ramMb: 4096,
+  jvmArgs: '-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200',
+  eulaAccepted: false,
+  skipClientOnlyMods: true,
+  tunnelProvider: 'playit',
+  customPublicAddress: '',
+};
+
 export const DEFAULT_LAUNCHER_SETTINGS: LauncherSettings = {
   language: 'en',
   accent: 'violet',
@@ -388,6 +411,12 @@ export const DEFAULT_LAUNCHER_SETTINGS: LauncherSettings = {
   defaultRamMb: 4096,
   javaPath: 'java',
   defaultGameDir: 'am_client_data/profiles',
+  sandboxingBeta: false,
+  sandboxingMode: 'standard',
+  defaultServerPort: 25565,
+  defaultTunnelProvider: 'playit',
+  autoAcceptServerEula: false,
+  preferredDesktopRuntime: 'rust',
 };
 
 export function createDefaultProfile(

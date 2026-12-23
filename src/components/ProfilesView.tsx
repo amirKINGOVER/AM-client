@@ -10,6 +10,7 @@ import {
   Package,
   Plus,
   RotateCcw,
+  Settings,
   Trash2,
 } from 'lucide-react';
 import { clientApi } from '../api/clientApi.ts';
@@ -24,6 +25,7 @@ interface ProfilesViewProps {
   activeProfileId: string;
   onSelectProfile: (id: string) => void;
   onOpenModsTab?: (profileId: string) => void;
+  onOpenModpackSettings?: (profile: ClientProfile) => void;
   onProfilesUpdated: (profiles: ClientProfile[], activeId?: string) => void;
   onRefreshState: () => Promise<void>;
 }
@@ -33,6 +35,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
   activeProfileId,
   onSelectProfile,
   onOpenModsTab,
+  onOpenModpackSettings,
   onRefreshState,
 }) => {
   const [mcVersions, setMcVersions] = useState<MinecraftVersion[]>([]);
@@ -356,12 +359,6 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
         </div>
       )}
 
-      {notice && (
-        <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200">
-          {notice}
-        </div>
-      )}
-
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-xs text-rose-200">
           {error}
@@ -633,6 +630,17 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                     <FilePlus2 className="w-3.5 h-3.5" />
                     Upload Mod
                   </button>
+
+                  {onOpenModpackSettings && (
+                    <button
+                      onClick={() => onOpenModpackSettings(profile)}
+                      className="p-2 rounded-lg text-slate-300 hover:text-cyan-300 bg-white/[0.04] hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
+                      title="Modpack / Profile Settings"
+                      aria-label={`Open settings for ${profile.name}`}
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                    </button>
+                  )}
 
                   {onOpenModsTab && (
                     <button

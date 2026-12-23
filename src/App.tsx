@@ -13,6 +13,7 @@ import {
   Menu,
   Package,
   Play,
+  Server,
   Settings,
   User,
   X,
@@ -24,10 +25,13 @@ import { HudEditorView } from './components/HudEditorView.tsx';
 import { InGameViewport } from './components/InGameViewport.tsx';
 import { KeybindsView } from './components/KeybindsView.tsx';
 import { LauncherHomeView } from './components/LauncherHomeView.tsx';
+import { LaunchServerView } from './components/LaunchServerView.tsx';
 import { ModBrowserView } from './components/ModBrowserView.tsx';
+import { ModpackSettingsModal } from './components/ModpackSettingsModal.tsx';
 import { PerformanceView } from './components/PerformanceView.tsx';
 import { ProfilesView } from './components/ProfilesView.tsx';
 import { SettingsView } from './components/SettingsView.tsx';
+import { TitleBar } from './components/TitleBar.tsx';
 import { WebsitePage } from './components/WebsitePage.tsx';
 import { TRANSLATIONS } from './i18n/translations.ts';
 import { APP_VERSION, isNewerVersion } from './utils/version.ts';
@@ -51,12 +55,14 @@ type NavTab =
   | 'hud'
   | 'keybinds'
   | 'performance'
+  | 'server'
   | 'settings';
 
 function getInitialSurfaceMode(): 'website' | 'launcher' {
   if (typeof window !== 'undefined') {
     if (window.location.hash === '#launcher') return 'launcher';
     if (window.location.hash === '#website') return 'website';
+    if ('__TAURI_INTERNALS__' in window) return 'launcher';
     if (/Electron/i.test(window.navigator.userAgent)) return 'launcher';
   }
   return 'website';
@@ -83,6 +89,9 @@ export default function App() {
   const [dismissedUpdateBanner, setDismissedUpdateBanner] = useState(false);
   const [selfUpdateStatus, setSelfUpdateStatus] =
     useState<ClientSelfUpdateStatus | null>(null);
+  const [modpackSettingsProfileId, setModpackSettingsProfileId] = useState<
+    string | null
+  >(null);
 
   const openLauncherMode = () => {
     setSurfaceMode('launcher');
@@ -317,6 +326,7 @@ export default function App() {
     { id: 'hud', label: t.navHudEditor, icon: LayoutGrid },
     { id: 'keybinds', label: t.navKeybinds, icon: Keyboard },
     { id: 'performance', label: t.navPerformance, icon: Activity },
+    { id: 'server', label: t.navServer, icon: Server },
     { id: 'settings', label: t.navSettings, icon: Settings },
   ];
 
@@ -324,7 +334,17 @@ export default function App() {
     navItems.find((n) => n.id === activeTab)?.label || t.navLauncher;
 
   return (
-    <div className="min-h-screen bg-[#080A0F] text-[#F1F5F9] flex">
+    <div className="min-h-screen bg-[#080A0F] text-[#F1F5F9] flex flex-col">
+      {/* Custom Playful SKLauncher / Modrinth-Style Frameless Titlebar */}
+      <TitleBar
+        activeLabel={currentNavLabel}
+        profileName={activeProfile.name}
+        profileVersion={activeProfile.mcVersion}
+        launching={launching}
+        onOpenServers={() => setActiveTab('server')}
+      />
+
+      <div className="flex-1 flex min-h-0">
       {/* Mobile Drawer Overlay */}
       {mobileMenuOpen && (
         <div
@@ -335,7 +355,7 @@ export default function App() {
 
       {/* Left Sidebar Navigation */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-[#0B0E16] border-r border-white/8 flex flex-col justify-between transition-transform lg:translate-x-0 ${
+        className={`fixed lg:sticky top-[42px] left-0 z-40 h-[calc(100vh-42px)] w-64 bg-[#0B0E16] border-r border-white/8 flex flex-col justify-between transition-transform lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -482,7 +502,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header Bar (3-zone contract) */}
-        <header className="h-16 px-6 border-b border-white/8 bg-[#080A0F]/90 backdrop-blur-md sticky top-0 z-20 flex items-center justify-between gap-8">
+        <header className="h-14 px-6 border-b border-white/8 bg-[#080A0F]/90 backdrop-blur-md sticky top-[42px] z-20 flex items-center justify-between gap-8">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -648,6 +668,7 @@ export default function App() {
               onLaunch={handleLaunch}
               onEnterGameViewport={() => setInGameOpen(true)}
               onNavigate={(tab) => setActiveTab(tab as NavTab)}
+              onOpenModpackSettings={(p) => setModpackSettingsProfileId(p.id)}
               onRefreshState={refreshState}
             />
           )}
@@ -663,6 +684,7 @@ export default function App() {
                 }
                 setActiveTab('mods');
               }}
+              onOpenModpackSettings={(p) => setModpackSettingsProfileId(p.id)}
               onProfilesUpdated={() => {}}
               onRefreshState={refreshState}
             />
@@ -672,6 +694,8 @@ export default function App() {
             <ModBrowserView
               profile={activeProfile}
               profiles={appState.profiles}
+              sandboxingMode={appState.settings.sandboxingMode || 'standard'}
+              onOpenModpackSettings={(p) => setModpackSettingsProfileId(p.id)}
               onSelectProfile={handleSelectProfile}
               onRefreshState={refreshState}
             />
@@ -707,6 +731,14 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'server' && (
+            <LaunchServerView
+              profile={activeProfile}
+              profiles={appState.profiles}
+              onSelectProfile={handleSelectProfile}
+            />
+          )}
+
           {activeTab === 'settings' && (
             <SettingsView
               profile={activeProfile}
@@ -717,10 +749,27 @@ export default function App() {
               onCancelSelfUpdate={handleCancelSelfUpdate}
               onUpdateSettings={handleUpdateSettings}
               onUpdateProfile={handleUpdateProfile}
+              onRefreshState={refreshState}
             />
           )}
         </main>
       </div>
+      </div>
+
+      {/* Modpack Settings Modal (Gear Button) */}
+      <ModpackSettingsModal
+        open={Boolean(modpackSettingsProfileId)}
+        profile={
+          modpackSettingsProfileId
+            ? appState.profiles.find((p) => p.id === modpackSettingsProfileId) ||
+              null
+            : null
+        }
+        settings={appState.settings}
+        onUpdateSettings={handleUpdateSettings}
+        onClose={() => setModpackSettingsProfileId(null)}
+        onRefreshState={refreshState}
+      />
 
       {/* Account Session Modal */}
       <AccountModal
